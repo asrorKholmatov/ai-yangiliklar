@@ -1,0 +1,73 @@
+# Har 3 soatda yangiliklarni yig'adi va saytni GitHub Pages'ga joylaydi.
+name: Yangiliklarni yangilash
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"   # har 3 soatda (UTC)
+  workflow_dispatch:          # qo'lda ishga tushirish tugmasi
+  push:
+    branches: [main]
+    paths: ["agent.py", ".github/workflows/yangilash.yml"]
+
+permissions:
+  contents: write   # hisobotlar arxivini commit qilish uchun
+  pages: write
+  id-token: write
+
+concurrency:
+  group: yangilash
+  cancel-in-progress: false
+
+jobs:
+  yangilash:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      TZ: Asia/Tashkent
+      AI_NEWS_DIR: data
+      AI_NEWS_REPORTS: hisobotlar
+      AI_NEWS_REPO: ${{ github.server_url }}/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Baza (news.db) ishga tushirishlar orasida keshda saqlanadi
+      - name: Bazani tiklash
+        uses: actions/cache/restore@v4
+        with:
+          path: data/news.db
+          key: news-db-${{ github.run_id }}
+          restore-keys: news-db-
+
+      - name: Agentni ishga tushirish
+        run: python agent.py --quiet
+
+      - name: Bazani saqlash
+        uses: actions/cache/save@v4
+        with:
+          path: data/news.db
+          key: news-db-${{ github.run_id }}
+
+      - name: Hisobotlar arxivini commit qilish
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add hisobotlar
+          git diff --cached --quiet || git commit -m "Hisobotlar: $(date '+%Y-%m-%d %H:%M')"
+          git push || echo "Push o'tmadi, keyingi safar urinib ko'riladi"
+
+      - name: Sayt fayllarini tayyorlash
+        run: mkdir -p _site && cp data/index.html _site/index.html
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: GitHub Pages'ga joylash
+        id: deploy
+        uses: actions/deploy-pages@v4
