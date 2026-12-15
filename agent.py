@@ -20,6 +20,7 @@ Ishlatish:
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
 import html
 import json
@@ -106,7 +107,9 @@ KEYWORD_BOOSTS = [(re.compile(p, re.I), w) for p, w in KEYWORD_BOOSTS]
 def fetch(url: str, timeout: int = 20) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+        data = r.read()
+    # ba'zi saytlar (masalan, DeepMind) so'ralmasa ham gzip bilan siqib yuboradi
+    return gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
 
 
 def clean_text(s: str | None, limit: int = 280) -> str:
@@ -215,7 +218,7 @@ def from_hackernews():
         pts, com = h.get("points") or 0, h.get("num_comments") or 0
         discuss = f"https://news.ycombinator.com/item?id={h['objectID']}"
         out.append(item(title, h.get("url") or discuss, "Hacker News", HN_WEIGHT,
-                        h.get("created_at_i"), "",
+                        h.get("created_at_i"), h.get("story_text") or "",
                         min(6.0, 2.0 * math.log10(1 + pts)) + min(1.0, 0.3 * math.log10(1 + com)),
                         f"{pts} ball · {com} izoh", discuss))
     return out
@@ -281,6 +284,15 @@ CREATE TABLE IF NOT EXISTS news (
 );
 CREATE INDEX IF NOT EXISTS news_url ON news(url_key);
 """
+NEW_COLUMNS = {"title_uz": "TEXT", "summary_uz": "TEXT", "desc_tried": "INTEGER DEFAULT 0"}
+
+
+def migrate(con):
+    have = {r[1] for r in con.execute("PRAGMA table_info(news)")}
+    for col, typ in NEW_COLUMNS.items():
+        if col not in have:
+            con.execute(f"ALTER TABLE news ADD COLUMN {col} {typ}")
+    con.commit()
 
 
 def save(con, items):
@@ -302,9 +314,11 @@ def save(con, items):
                 sources.append(it["source"])
             better = it["pop"] >= pop
             con.execute(
-                "UPDATE news SET sources=?, pop=?, pop_label=?, weight=?, summary=?, discuss=? WHERE id=?",
+                "UPDATE news SET sources=?, pop=?, pop_label=?, weight=?, summary=?, discuss=?, "
+                "summary_uz=CASE WHEN summary=? THEN summary_uz ELSE NULL END WHERE id=?",
                 (json.dumps(sources), max(pop, it["pop"]), it["pop_label"] if better and it["pop_label"] else pop_label,
-                 max(weight, it["weight"]), summary or it["summary"], discuss or it["discuss"], rid))
+                 max(weight, it["weight"]), summary or it["summary"], discuss or it["discuss"],
+                 summary or it["summary"], rid))
         else:
             con.execute(
                 "INSERT INTO news (id,url_key,title,url,source,sources,summary,published,first_seen,"
@@ -318,9 +332,9 @@ def save(con, items):
 
 
 def load(con, since):
-    rows = con.execute("SELECT id,title,url,source,sources,summary,published,weight,pop,pop_label,discuss,kw,notified "
-                       "FROM news WHERE published >= ?", (since,)).fetchall()
-    keys = "id title url source sources summary published weight pop pop_label discuss kw notified".split()
+    keys = ("id title url source sources summary published weight pop pop_label discuss kw notified "
+            "title_uz summary_uz desc_tried").split()
+    rows = con.execute(f"SELECT {','.join(keys)} FROM news WHERE published >= ?", (since,)).fetchall()
     out = []
     for r in rows:
         d = dict(zip(keys, r))
@@ -365,6 +379,107 @@ def top(items, n=TOP_N):
     return sorted(picked, key=lambda d: d["score"], reverse=True)
 
 
+# ---------------------------------------------------------------- izoh va tarjima
+
+META_TAG = re.compile(r"<meta\b[^>]*>", re.I)
+META_ATTR = re.compile(r'([\w:-]+)\s*=\s*["\']([^"\']*)["\']')
+NO_DESC_HOSTS = ("news.ycombinator.com", "twitter.com", "x.com", "reddit.com")
+
+
+def page_description(url: str) -> str:
+    """Maqola sahifasidagi qisqa tavsif (og:description / description)."""
+    if any(h in urllib.parse.urlsplit(url).netloc for h in NO_DESC_HOSTS) or url.lower().endswith(".pdf"):
+        return ""
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/html"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        if "html" not in (r.headers.get("Content-Type") or ""):
+            return ""
+        raw = r.read(300_000)
+    if raw[:2] == b"\x1f\x8b":
+        try:
+            raw = gzip.decompress(raw)
+        except (OSError, EOFError):  # 300 KB da kesilgan bo'lishi mumkin
+            return ""
+    page = raw.decode("utf-8", "ignore")
+    found = {}
+    for tag in META_TAG.findall(page):
+        a = {k.lower(): v for k, v in META_ATTR.findall(tag)}
+        key = (a.get("property") or a.get("name") or "").lower()
+        if key in ("og:description", "description", "twitter:description") and a.get("content"):
+            found.setdefault(key, a["content"])
+    for key in ("og:description", "description", "twitter:description"):
+        desc = clean_text(found.get(key))
+        if len(desc) >= 40:  # juda qisqa tavsiflar foydasiz
+            return desc
+    return ""
+
+
+# Tarjima qilinmasligi kerak bo'lgan nomlar (aks holda "Gemini" -> "Egizaklar" bo'lib qoladi)
+KEEP_NAMES = re.compile(
+    r"\b(Gemini|Gemma|Claude(?: Code)?|ChatGPT|Codex|OpenAI|Anthropic|DeepMind|Llama|Mistral|Qwen|DeepSeek|Grok|"
+    r"Copilot|Cursor|Sora|Veo|Imagen|Midjourney|Perplexity|Phi|Whisper|Stable Diffusion|Hugging Face|NVIDIA|"
+    r"Siri|Alexa|Apple Intelligence|Thinking Machines|Transformers|PyTorch|TensorFlow|JAX|Hacker News|"
+    r"Show HN|Ask HN|Astra|Agent Mode|Notebook ?LM|AI Studio|Vertex AI|Bedrock|Azure)\b")
+
+
+def gtranslate(text: str, tl: str = "uz") -> str:
+    """Google Translate (bepul, kalitsiz) orqali tarjima. Mahsulot nomlari o'zgarmaydi."""
+    if not text:
+        return ""
+    names = []
+
+    def hide(m):
+        names.append(m.group(0))
+        return f"ZXQ{len(names) - 1}"
+
+    q = urllib.parse.urlencode({"client": "gtx", "sl": "auto", "tl": tl, "dt": "t", "q": KEEP_NAMES.sub(hide, text)})
+    res = json.loads(fetch("https://translate.googleapis.com/translate_a/single?" + q, timeout=15))
+    out = "".join(seg[0] for seg in res[0] if seg and seg[0]).strip()
+    return re.sub(r"ZXQ(\d+)", lambda m: names[int(m.group(1))] if int(m.group(1)) < len(names) else m.group(0), out)
+
+
+def enrich(con, items):
+    """Ko'rsatiladigan yangiliklarga izoh topadi va o'zbekchaga tarjima qiladi."""
+    need_desc = [it for it in items if not it["summary"] and not it["desc_tried"]]
+
+    def describe(it):
+        try:
+            return it, page_description(it["url"])
+        except Exception:
+            return it, ""
+
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        for it, desc in ex.map(describe, need_desc):
+            con.execute("UPDATE news SET summary=?, summary_uz=NULL, desc_tried=1 WHERE id=?", (desc, it["id"]))
+    con.commit()
+
+    rows = {r[0]: r[1:] for r in con.execute(
+        f"SELECT id, title, summary, title_uz, summary_uz FROM news WHERE id IN ({','.join('?' * len(items))})",
+        [it["id"] for it in items])}
+    jobs = []
+    for rid, (title, summary, title_uz, summary_uz) in rows.items():
+        if not title_uz:
+            jobs.append((rid, "title_uz", title))
+        if summary and not summary_uz:
+            jobs.append((rid, "summary_uz", summary))
+
+    def tr(job):
+        rid, col, text = job
+        try:
+            return rid, col, gtranslate(text)
+        except Exception:
+            return rid, col, None  # keyingi safar yana urinib ko'riladi
+
+    done = 0
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        for rid, col, text in ex.map(tr, jobs):
+            if text:
+                con.execute(f"UPDATE news SET {col}=? WHERE id=?", (text, rid))
+                done += 1
+    con.commit()
+    return done, len(jobs)
+
+
 # ---------------------------------------------------------------- natijalar
 
 def write_markdown(daily, weekly):
@@ -387,10 +502,14 @@ def write_markdown(daily, weekly):
         block(f"AI/ML: haftalik top {TOP_N} — {year}, {week}-hafta", weekly), encoding="utf-8")
 
 
+PAGE_FIELDS = ("id", "title", "title_uz", "summary", "summary_uz", "url", "sources", "published", "discuss")
+
+
 def write_html(daily, weekly, recent, status):
+    slim = lambda items: [{k: it[k] for k in PAGE_FIELDS} for it in items]
     payload = {
         "updated": int(time.time()),
-        "daily": daily, "weekly": weekly, "recent": recent,
+        "daily": slim(daily), "weekly": slim(weekly), "recent": slim(recent),
         "status": status, "repo": REPO_URL,
     }
     data = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
@@ -414,12 +533,17 @@ def main():
     quiet = "--quiet" in sys.argv
     con = sqlite3.connect(DB_PATH)
     con.executescript(SCHEMA)
+    migrate(con)
 
     items, status = collect()
     new = save(con, items)
 
     now = int(time.time())
     recent = load(con, now - DAY)
+    daily, weekly = top(recent), top(load(con, now - WEEK))
+    shown = {it["id"]: it for it in daily + weekly + recent[:60]}
+    tr_ok, tr_all = enrich(con, list(shown.values()))
+    recent = load(con, now - DAY)  # izoh va tarjimalar bilan qayta o'qiymiz
     daily, weekly = top(recent), top(load(con, now - WEEK))
 
     write_html(daily, weekly, recent[:60], status)
@@ -432,7 +556,7 @@ def main():
 
     ok = sum(1 for v in status.values() if isinstance(v, int))
     print(f"[{datetime.now():%Y-%m-%d %H:%M}] {ok}/{len(status)} manba ishladi, "
-          f"{len(items)} ta topildi, {new} ta yangi. Sahifa: {HTML_PATH}")
+          f"{len(items)} ta topildi, {new} ta yangi, {tr_ok}/{tr_all} tarjima. Sahifa: {HTML_PATH}")
     for k, v in status.items():
         if not isinstance(v, int):
             print(f"   ! {k}: {v}")
@@ -441,22 +565,28 @@ def main():
 
 
 TEMPLATE = r"""<!DOCTYPE html>
-<html lang="uz">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>AI/ML yangiliklar</title>
-<meta name="description" content="Sun'iy intellekt va mashinali o'rganish bo'yicha kunlik va haftalik top 10 yangilik.">
+<title>AI/ML News</title>
+<meta name="description" content="Daily and weekly top 10 AI and machine learning news.">
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; background: #fff; color: #111;
          font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
          -webkit-font-smoothing: antialiased; }
   .wrap { max-width: 680px; margin: 0 auto; padding: 48px 20px 64px; }
-  header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
   h1 { font-size: 24px; margin: 0; letter-spacing: -0.02em; }
-  .updated { color: #999; font-size: 13px; }
+  .updated { color: #999; font-size: 13px; margin-top: 4px; }
+
+  .lang { display: flex; border: 1px solid #e5e5e5; border-radius: 8px; overflow: hidden; flex: none; }
+  .lang button { border: 0; background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: #999;
+                 padding: 5px 11px; cursor: pointer; }
+  .lang button + button { border-left: 1px solid #e5e5e5; }
+  .lang button[aria-pressed="true"] { background: #111; color: #fff; }
 
   .tabs { display: flex; gap: 24px; margin: 28px 0 8px; border-bottom: 1px solid #eee; }
   .tabs button { border: 0; background: none; font: inherit; font-size: 15px; color: #999; cursor: pointer;
@@ -466,29 +596,40 @@ TEMPLATE = r"""<!DOCTYPE html>
 
   ol { list-style: none; margin: 0; padding: 0; }
   li { display: flex; gap: 14px; padding: 16px 0; border-bottom: 1px solid #f2f2f2; }
+  li > div { min-width: 0; }
   .num { flex: 0 0 22px; text-align: right; color: #bbb; font-weight: 600; font-variant-numeric: tabular-nums; }
   .title { color: #111; font-weight: 600; text-decoration: none; line-height: 1.4; }
   .title:hover { color: #2563eb; }
   .meta { margin-top: 4px; font-size: 13px; color: #999; }
   .meta a { color: #999; }
   .meta a:hover { color: #2563eb; }
+  .about { border: 0; background: none; padding: 0; font: inherit; color: #2563eb; cursor: pointer; }
+  .about:hover { text-decoration: underline; }
+  .sum { margin: 8px 0 0; padding: 10px 12px; background: #f7f7f7; border-radius: 8px;
+         font-size: 14.5px; line-height: 1.55; color: #333; }
   .empty { color: #999; padding: 40px 0; text-align: center; }
 
-  footer { margin-top: 32px; font-size: 13px; color: #999; }
+  footer { margin-top: 32px; font-size: 13px; color: #999; display: flex; gap: 16px; flex-wrap: wrap; }
   footer a { color: #999; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>AI/ML yangiliklar</h1>
-    <span class="updated" id="updated"></span>
+    <div>
+      <h1 id="h1"></h1>
+      <div class="updated" id="updated"></div>
+    </div>
+    <div class="lang" role="group" aria-label="Language">
+      <button data-lang="en">EN</button>
+      <button data-lang="uz">UZ</button>
+    </div>
   </header>
 
   <div class="tabs" role="tablist">
-    <button role="tab" data-tab="daily" aria-selected="true">Bugun</button>
-    <button role="tab" data-tab="weekly" aria-selected="false">Hafta</button>
-    <button role="tab" data-tab="recent" aria-selected="false">Barchasi</button>
+    <button role="tab" data-tab="daily" aria-selected="true"></button>
+    <button role="tab" data-tab="weekly" aria-selected="false"></button>
+    <button role="tab" data-tab="recent" aria-selected="false"></button>
   </div>
 
   <ol id="list"></ol>
@@ -497,42 +638,94 @@ TEMPLATE = r"""<!DOCTYPE html>
 </div>
 <script>
 const DATA = __DATA__;
+const T = {
+  en: {
+    title: "AI/ML News", daily: "Today", weekly: "This week", recent: "All",
+    updated: "Updated", about: "What's it about?", hide: "Hide", discuss: "discussion",
+    empty: "No news yet.", archive: "Archive", translated: "",
+    min: n => n === 1 ? "1 minute ago" : n + " minutes ago",
+    hour: n => n === 1 ? "1 hour ago" : n + " hours ago",
+    day: n => n === 1 ? "yesterday" : n + " days ago",
+  },
+  uz: {
+    title: "AI/ML yangiliklar", daily: "Bugun", weekly: "Shu hafta", recent: "Barchasi",
+    updated: "Yangilandi", about: "Nima haqida?", hide: "Yopish", discuss: "muhokama",
+    empty: "Hozircha yangilik yo'q.", archive: "Arxiv", translated: "Google Translate orqali tarjima qilingan",
+    min: n => n + " daqiqa oldin",
+    hour: n => n + " soat oldin",
+    day: n => n === 1 ? "kecha" : n + " kun oldin",
+  },
+};
+const params = new URLSearchParams(location.search);
+let lang = params.get("lang") || localStorage.getItem("lang") || "en";
+if (!T[lang]) lang = "en";
+let tab = "daily";
+const open = new Set();
 const list = document.getElementById("list");
 
 function ago(ts) {
+  const t = T[lang];
   const m = Math.max(1, Math.round((Date.now() / 1000 - ts) / 60));
-  if (m < 60) return m + " daqiqa oldin";
+  if (m < 60) return t.min(m);
   const h = Math.round(m / 60);
-  if (h < 24) return h + " soat oldin";
-  const d = Math.round(h / 24);
-  return d === 1 ? "kecha" : d + " kun oldin";
+  if (h < 24) return t.hour(h);
+  return t.day(Math.round(h / 24));
 }
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
+const pick = (it, f) => (lang === "uz" && it[f + "_uz"]) || it[f];
 
-function render(tab) {
-  const items = DATA[tab];
-  if (!items.length) { list.innerHTML = '<p class="empty">Hozircha yangilik yo\'q.</p>'; return; }
-  list.innerHTML = items.map((it, i) => `
+function renderList() {
+  const t = T[lang], items = DATA[tab];
+  if (!items.length) { list.innerHTML = `<p class="empty">${t.empty}</p>`; return; }
+  list.innerHTML = items.map((it, i) => {
+    const sum = pick(it, "summary"), isOpen = open.has(it.id);
+    return `
     <li>
       <span class="num">${i + 1}</span>
       <div>
-        <a class="title" href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a>
+        <a class="title" href="${esc(it.url)}" target="_blank" rel="noopener">${esc(pick(it, "title"))}</a>
         <div class="meta">${esc(it.sources[0])} · ${ago(it.published)}${it.discuss
-          ? ` · <a href="${esc(it.discuss)}" target="_blank" rel="noopener">muhokama</a>` : ""}</div>
+          ? ` · <a href="${esc(it.discuss)}" target="_blank" rel="noopener">${t.discuss}</a>` : ""}${sum
+          ? ` · <button class="about" data-id="${esc(it.id)}" aria-expanded="${isOpen}">${isOpen ? t.hide : t.about}</button>` : ""}</div>
+        ${sum && isOpen ? `<p class="sum">${esc(sum)}</p>` : ""}
       </div>
-    </li>`).join("");
+    </li>`;
+  }).join("");
 }
 
-document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
-  document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
-  render(b.dataset.tab);
+function render() {
+  const t = T[lang];
+  document.documentElement.lang = lang;
+  document.title = t.title;
+  document.getElementById("h1").textContent = t.title;
+  document.getElementById("updated").textContent = t.updated + " " + ago(DATA.updated);
+  document.querySelectorAll(".lang button").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+  document.querySelectorAll(".tabs button").forEach(b => {
+    b.textContent = t[b.dataset.tab];
+    b.setAttribute("aria-selected", b.dataset.tab === tab);
+  });
+  const parts = [];
+  if (DATA.repo) parts.push(`<a href="${esc(DATA.repo)}/tree/main/hisobotlar" target="_blank" rel="noopener">${t.archive}</a>`);
+  if (t.translated) parts.push(`<span>${t.translated}</span>`);
+  document.getElementById("footer").innerHTML = parts.join("");
+  renderList();
+}
+
+document.querySelectorAll(".lang button").forEach(b => b.onclick = () => {
+  lang = b.dataset.lang;
+  localStorage.setItem("lang", lang);
+  render();
 });
-document.getElementById("updated").textContent = "Yangilandi " + ago(DATA.updated);
-if (DATA.repo) document.getElementById("footer").innerHTML =
-  `<a href="${esc(DATA.repo)}/tree/main/hisobotlar" target="_blank" rel="noopener">Arxiv</a>`;
-render("daily");
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
+list.addEventListener("click", e => {
+  const b = e.target.closest(".about");
+  if (!b) return;
+  open.has(b.dataset.id) ? open.delete(b.dataset.id) : open.add(b.dataset.id);
+  renderList();
+});
+render();
 </script>
 </body>
 </html>
