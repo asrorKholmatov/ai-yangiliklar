@@ -445,130 +445,58 @@ TEMPLATE = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI/ML yangiliklar — kunlik va haftalik top 10</title>
-<meta name="description" content="Sun'iy intellekt va mashinali o'rganish bo'yicha eng muhim yangiliklar. Har 3 soatda yangilanadi.">
+<meta name="color-scheme" content="light">
+<title>AI/ML yangiliklar</title>
+<meta name="description" content="Sun'iy intellekt va mashinali o'rganish bo'yicha kunlik va haftalik top 10 yangilik.">
 <style>
-  :root {
-    --bg: #fafaf8; --card: #fff; --ink: #18181b; --soft: #52525b; --muted: #8a8a93; --line: #e7e5e0;
-    --accent: #2563eb;
-    --t-reliz: #1d4ed8; --t-reliz-bg: #e6eeff;
-    --t-tadq: #7c3aed; --t-tadq-bg: #f1eaff;
-    --t-qoll: #047857; --t-qoll-bg: #e3f6ee;
-    --t-yang: #52525b; --t-yang-bg: #f0f0ee;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #111113; --card: #1a1a1d; --ink: #f2f2f0; --soft: #b4b4ba; --muted: #7d7d86; --line: #2a2a2e;
-      --accent: #7aa2ff;
-      --t-reliz: #93b4ff; --t-reliz-bg: #1c2742;
-      --t-tadq: #c4a6ff; --t-tadq-bg: #2a2042;
-      --t-qoll: #6ee7b7; --t-qoll-bg: #12302a;
-      --t-yang: #b4b4ba; --t-yang-bg: #26262a;
-    }
-  }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink);
-         font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+  body { margin: 0; background: #fff; color: #111;
+         font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
          -webkit-font-smoothing: antialiased; }
-  a { color: inherit; }
-  .wrap { max-width: 760px; margin: 0 auto; padding: 0 20px; }
+  .wrap { max-width: 680px; margin: 0 auto; padding: 48px 20px 64px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 24px; margin: 0; letter-spacing: -0.02em; }
+  .updated { color: #999; font-size: 13px; }
 
-  header { padding: 48px 0 8px; }
-  h1 { font-size: 32px; line-height: 1.15; margin: 0 0 10px; letter-spacing: -0.025em; }
-  .lead { color: var(--soft); margin: 0; max-width: 560px; }
-  .updated { color: var(--muted); font-size: 13.5px; margin: 14px 0 0; display: flex; align-items: center; gap: 8px; }
-  .live { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px #22c55e33; }
-
-  .tabs { display: inline-flex; gap: 4px; padding: 4px; margin: 28px 0 6px; background: var(--card);
-          border: 1px solid var(--line); border-radius: 12px; flex-wrap: wrap; }
-  .tabs button { border: 0; background: none; font: inherit; font-size: 14.5px; font-weight: 500;
-                 color: var(--soft); padding: 8px 16px; border-radius: 9px; cursor: pointer; }
-  .tabs button:hover { color: var(--ink); }
-  .tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
-  .note { color: var(--muted); font-size: 14px; margin: 10px 0 18px; }
-
-  .legend { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 18px; }
+  .tabs { display: flex; gap: 24px; margin: 28px 0 8px; border-bottom: 1px solid #eee; }
+  .tabs button { border: 0; background: none; font: inherit; font-size: 15px; color: #999; cursor: pointer;
+                 padding: 0 0 10px; margin-bottom: -1px; border-bottom: 2px solid transparent; }
+  .tabs button:hover { color: #111; }
+  .tabs button[aria-selected="true"] { color: #111; font-weight: 600; border-color: #111; }
 
   ol { list-style: none; margin: 0; padding: 0; }
-  li { display: grid; grid-template-columns: 40px 1fr; gap: 14px; padding: 18px 0; border-top: 1px solid var(--line); }
-  li:first-child { border-top: 0; }
-  .num { font-size: 22px; font-weight: 700; color: var(--muted); text-align: right; line-height: 1.3;
-         font-variant-numeric: tabular-nums; }
-  li.podium .num { color: var(--ink); }
-  .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 99px; }
-  .tag.reliz { color: var(--t-reliz); background: var(--t-reliz-bg); }
-  .tag.tadq  { color: var(--t-tadq);  background: var(--t-tadq-bg); }
-  .tag.qoll  { color: var(--t-qoll);  background: var(--t-qoll-bg); }
-  .tag.yang  { color: var(--t-yang);  background: var(--t-yang-bg); }
-  .title { display: block; margin: 6px 0 4px; font-size: 18px; font-weight: 650; line-height: 1.35;
-           text-decoration: none; letter-spacing: -0.01em; }
-  .title:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
-  .sum { margin: 0 0 8px; color: var(--soft); font-size: 14.5px;
-         display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); }
-  .meta b { color: var(--soft); font-weight: 600; }
-  .meta a { color: var(--accent); text-decoration: none; }
-  .meta a:hover { text-decoration: underline; }
-  .empty { color: var(--muted); padding: 40px 0; text-align: center; }
+  li { display: flex; gap: 14px; padding: 16px 0; border-bottom: 1px solid #f2f2f2; }
+  .num { flex: 0 0 22px; text-align: right; color: #bbb; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .title { color: #111; font-weight: 600; text-decoration: none; line-height: 1.4; }
+  .title:hover { color: #2563eb; }
+  .meta { margin-top: 4px; font-size: 13px; color: #999; }
+  .meta a { color: #999; }
+  .meta a:hover { color: #2563eb; }
+  .empty { color: #999; padding: 40px 0; text-align: center; }
 
-  footer { margin: 48px 0 0; padding: 28px 0 56px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
-  footer h2 { font-size: 15px; color: var(--ink); margin: 0 0 8px; }
-  footer p { margin: 0 0 12px; }
-  footer a { color: var(--accent); }
-
-  @media (max-width: 560px) {
-    header { padding-top: 32px; }
-    h1 { font-size: 26px; }
-    li { grid-template-columns: 26px 1fr; gap: 10px; }
-    .num { font-size: 18px; }
-    .title { font-size: 16.5px; }
-    .tabs { display: flex; }
-    .tabs button { flex: 1; padding: 8px 10px; }
-  }
+  footer { margin-top: 32px; font-size: 13px; color: #999; }
+  footer a { color: #999; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <h1>AI/ML yangiliklar</h1>
-    <p class="lead">Sun'iy intellekt va mashinali o'rganish bo'yicha eng muhim yangiliklar.
-      Laboratoriya bloglari, tadqiqotlar va texnologiya nashrlaridan saralanadi.</p>
-    <p class="updated"><span class="live"></span><span id="updated"></span></p>
+    <span class="updated" id="updated"></span>
   </header>
 
-  <main>
-    <div class="tabs" role="tablist">
-      <button role="tab" data-tab="daily" aria-selected="true">Bugun</button>
-      <button role="tab" data-tab="weekly" aria-selected="false">Shu hafta</button>
-      <button role="tab" data-tab="recent" aria-selected="false">Barchasi</button>
-    </div>
-    <p class="note" id="note"></p>
-    <div class="legend">
-      <span class="tag reliz">Yangi reliz</span>
-      <span class="tag tadq">Tadqiqot</span>
-      <span class="tag qoll">Qo'llanma</span>
-      <span class="tag yang">Yangilik</span>
-    </div>
-    <ol id="list"></ol>
-  </main>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="daily" aria-selected="true">Bugun</button>
+    <button role="tab" data-tab="weekly" aria-selected="false">Hafta</button>
+    <button role="tab" data-tab="recent" aria-selected="false">Barchasi</button>
+  </div>
 
-  <footer>
-    <h2>Yangiliklar qanday tanlanadi?</h2>
-    <p>Har bir yangilikka ball beriladi: manba qanchalik ishonchli (masalan, OpenAI yoki DeepMind blogi),
-       qancha odam ovoz bergan va muhokama qilgan (Hacker News, Hugging Face), sarlavhada yangi model,
-       ochiq kod yoki qo'llanma bormi va nechta manbada chiqqani. Top 10 da bitta manbadan ko'pi bilan 3 ta bo'ladi.</p>
-    <p id="sources"></p>
-    <p id="archive"></p>
-  </footer>
+  <ol id="list"></ol>
+
+  <footer id="footer"></footer>
 </div>
 <script>
 const DATA = __DATA__;
-const NOTES = {
-  daily: "So'nggi 24 soatdagi eng muhim 10 ta yangilik.",
-  weekly: "So'nggi 7 kundagi eng muhim 10 ta yangilik.",
-  recent: "So'nggi 24 soatda chiqqan barcha yangiliklar, muhimlik bo'yicha tartiblangan.",
-};
-const KIND_CLASS = {"Yangi reliz": "reliz", "Tadqiqot": "tadq", "Qo'llanma": "qoll", "Yangilik": "yang"};
 const list = document.getElementById("list");
 
 function ago(ts) {
@@ -582,26 +510,17 @@ function ago(ts) {
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
-function host(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } }
 
 function render(tab) {
-  document.getElementById("note").textContent = NOTES[tab];
   const items = DATA[tab];
-  if (!items.length) { list.innerHTML = '<p class="empty">Hozircha yangilik yo\'q. Keyinroq qaytib ko\'ring.</p>'; return; }
+  if (!items.length) { list.innerHTML = '<p class="empty">Hozircha yangilik yo\'q.</p>'; return; }
   list.innerHTML = items.map((it, i) => `
-    <li class="${i < 3 ? "podium" : ""}">
-      <div class="num">${i + 1}</div>
+    <li>
+      <span class="num">${i + 1}</span>
       <div>
-        <span class="tag ${KIND_CLASS[it.kind] || "yang"}">${esc(it.kind)}</span>
         <a class="title" href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a>
-        ${it.summary ? `<p class="sum">${esc(it.summary)}</p>` : ""}
-        <div class="meta">
-          <span><b>${esc(it.sources.join(", "))}</b></span>
-          <span>${ago(it.published)}</span>
-          ${it.pop_label ? `<span>${esc(it.pop_label)}</span>` : ""}
-          ${host(it.url) ? `<span>${esc(host(it.url))}</span>` : ""}
-          ${it.discuss ? `<a href="${esc(it.discuss)}" target="_blank" rel="noopener">Muhokama →</a>` : ""}
-        </div>
+        <div class="meta">${esc(it.sources[0])} · ${ago(it.published)}${it.discuss
+          ? ` · <a href="${esc(it.discuss)}" target="_blank" rel="noopener">muhokama</a>` : ""}</div>
       </div>
     </li>`).join("");
 }
@@ -610,16 +529,9 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
   render(b.dataset.tab);
 });
-
-const up = new Date(DATA.updated * 1000);
-const pad = n => String(n).padStart(2, "0");
-document.getElementById("updated").textContent =
-  `Yangilandi: ${pad(up.getDate())}.${pad(up.getMonth() + 1)}.${up.getFullYear()}, ${pad(up.getHours())}:${pad(up.getMinutes())}` +
-  ` (${ago(DATA.updated)}) · har 3 soatda yangilanadi`;
-const ok = Object.entries(DATA.status).filter(([, v]) => typeof v === "number").map(([k]) => k.replace(/^RSS /, ""));
-document.getElementById("sources").textContent = `Manbalar (${ok.length}): ${ok.join(", ")}.`;
-if (DATA.repo) document.getElementById("archive").innerHTML =
-  `Kunlik va haftalik top 10 arxivi: <a href="${esc(DATA.repo)}/tree/main/hisobotlar" target="_blank" rel="noopener">GitHub'dagi hisobotlar</a>.`;
+document.getElementById("updated").textContent = "Yangilandi " + ago(DATA.updated);
+if (DATA.repo) document.getElementById("footer").innerHTML =
+  `<a href="${esc(DATA.repo)}/tree/main/hisobotlar" target="_blank" rel="noopener">Arxiv</a>`;
 render("daily");
 </script>
 </body>
