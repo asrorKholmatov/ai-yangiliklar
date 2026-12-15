@@ -471,6 +471,8 @@ def enrich(con, items):
             return rid, col, None  # keyingi safar yana urinib ko'riladi
 
     done = 0
+    if jobs and tr(jobs[0])[2] is None:  # Google bu serverni bloklagan (masalan, GitHub Actions)
+        return 0, len(jobs)
     with ThreadPoolExecutor(max_workers=6) as ex:
         for rid, col, text in ex.map(tr, jobs):
             if text:
@@ -642,7 +644,7 @@ const T = {
   en: {
     title: "AI/ML News", daily: "Today", weekly: "This week", recent: "All",
     updated: "Updated", about: "What's it about?", hide: "Hide", discuss: "discussion",
-    empty: "No news yet.", archive: "Archive", translated: "",
+    empty: "No news yet.", archive: "Archive", translated: "", translating: "",
     min: n => n === 1 ? "1 minute ago" : n + " minutes ago",
     hour: n => n === 1 ? "1 hour ago" : n + " hours ago",
     day: n => n === 1 ? "yesterday" : n + " days ago",
@@ -651,6 +653,7 @@ const T = {
     title: "AI/ML yangiliklar", daily: "Bugun", weekly: "Shu hafta", recent: "Barchasi",
     updated: "Yangilandi", about: "Nima haqida?", hide: "Yopish", discuss: "muhokama",
     empty: "Hozircha yangilik yo'q.", archive: "Arxiv", translated: "Google Translate orqali tarjima qilingan",
+    translating: "Tarjima qilinmoqda…",
     min: n => n + " daqiqa oldin",
     hour: n => n + " soat oldin",
     day: n => n === 1 ? "kecha" : n + " kun oldin",
@@ -674,7 +677,48 @@ function ago(ts) {
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
-const pick = (it, f) => (lang === "uz" && it[f + "_uz"]) || it[f];
+const pick = (it, f) => (lang === "uz" && (it[f + "_uz"] || cache[it[f]])) || it[f];
+
+// --- Brauzerda tarjima: server tarjima qila olmagan matnlar uchun (Google Translate) ---
+const KEEP = /\b(Gemini|Gemma|Claude(?: Code)?|ChatGPT|Codex|OpenAI|Anthropic|DeepMind|Llama|Mistral|Qwen|DeepSeek|Grok|Copilot|Cursor|Sora|Veo|Imagen|Midjourney|Perplexity|Phi|Whisper|Stable Diffusion|Hugging Face|NVIDIA|Siri|Alexa|Apple Intelligence|Thinking Machines|Transformers|PyTorch|TensorFlow|JAX|Hacker News|Show HN|Ask HN|Astra|Agent Mode|Notebook ?LM|AI Studio|Vertex AI|Bedrock|Azure)\b/g;
+let cache = {};
+try { cache = JSON.parse(localStorage.getItem("tr_uz") || "{}"); } catch {}
+let translating = false;
+
+async function gtranslate(text) {
+  const names = [];
+  const hidden = text.replace(KEEP, m => "ZXQ" + (names.push(m) - 1));
+  const url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=uz&dt=t&q=" + encodeURIComponent(hidden);
+  const res = await (await fetch(url)).json();
+  return res[0].map(s => s[0] || "").join("").trim().replace(/ZXQ(\d+)/g, (m, i) => names[+i] ?? m);
+}
+
+async function translateMissing() {
+  const todo = new Set();
+  for (const k of ["daily", "weekly", "recent"]) for (const it of DATA[k]) {
+    if (!it.title_uz && !cache[it.title]) todo.add(it.title);
+    if (it.summary && !it.summary_uz && !cache[it.summary]) todo.add(it.summary);
+  }
+  if (!todo.size) return;
+  translating = true; render();
+  const queue = [...todo];
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let n = 0;
+  const worker = async () => {
+    while (queue.length) {
+      const text = queue.shift();
+      for (let attempt = 0; attempt < 3; attempt++) {  // Google cheklasa, biroz kutib qayta urinamiz
+        try { cache[text] = await gtranslate(text); break; } catch { await sleep(800 * (attempt + 1)); }
+      }
+      if (++n % 10 === 0) renderList();  // tarjima qilinganlarini darhol ko'rsatamiz
+    }
+  };
+  await Promise.all(Array.from({length: 3}, worker));
+  const keep = new Set(["daily", "weekly", "recent"].flatMap(k => DATA[k].flatMap(it => [it.title, it.summary])));
+  cache = Object.fromEntries(Object.entries(cache).filter(([k]) => keep.has(k)));  // eski tarjimalarni tozalaymiz
+  try { localStorage.setItem("tr_uz", JSON.stringify(cache)); } catch {}
+  translating = false; render();
+}
 
 function renderList() {
   const t = T[lang], items = DATA[tab];
@@ -700,7 +744,7 @@ function render() {
   document.documentElement.lang = lang;
   document.title = t.title;
   document.getElementById("h1").textContent = t.title;
-  document.getElementById("updated").textContent = t.updated + " " + ago(DATA.updated);
+  document.getElementById("updated").textContent = translating ? t.translating : t.updated + " " + ago(DATA.updated);
   document.querySelectorAll(".lang button").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
   document.querySelectorAll(".tabs button").forEach(b => {
     b.textContent = t[b.dataset.tab];
@@ -717,6 +761,7 @@ document.querySelectorAll(".lang button").forEach(b => b.onclick = () => {
   lang = b.dataset.lang;
   localStorage.setItem("lang", lang);
   render();
+  if (lang === "uz") translateMissing();
 });
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
 list.addEventListener("click", e => {
@@ -726,6 +771,7 @@ list.addEventListener("click", e => {
   renderList();
 });
 render();
+if (lang === "uz") translateMissing();
 </script>
 </body>
 </html>
