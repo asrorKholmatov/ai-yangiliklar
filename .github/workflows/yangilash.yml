@@ -75,7 +75,7 @@ jobs:
           git push || echo "Push o'tmadi, keyingi safar urinib ko'riladi"
 
       - name: Sayt fayllarini tayyorlash
-        run: mkdir -p _site && cp data/index.html _site/index.html
+        run: mkdir -p _site && cp data/index.html og.png _site/
 
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

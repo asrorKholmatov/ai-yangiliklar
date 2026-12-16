@@ -498,8 +498,11 @@ def save(con, items):
     return new
 
 
+BARE_URL = re.compile(r"\s*(https?://\S+\s*)+")
+
+
 def load(con, since):
-    keys = ("id title url source sources summary published weight pop pop_label discuss kw notified "
+    keys = ("id title url source sources summary published first_seen weight pop pop_label discuss kw notified "
             "title_uz summary_uz desc_tried").split()
     rows = con.execute(f"SELECT {','.join(keys)} FROM news WHERE published >= ?", (since,)).fetchall()
     out = []
@@ -507,6 +510,8 @@ def load(con, since):
         d = dict(zip(keys, r))
         # eng ishonchli manba birinchi turadi (saytda va Telegram'da shu nom ko'rsatiladi)
         d["sources"] = sorted(json.loads(d["sources"]), key=lambda s: -SOURCE_WEIGHTS.get(s, 0))
+        if BARE_URL.fullmatch(d["summary"] or ""):  # izoh o'rniga faqat havola bo'lsa (HN'da uchraydi)
+            d["summary"] = d["summary_uz"] = ""
         d["kind"] = kind(d)
         d["score"] = round(d["weight"] + d["pop"] + d["kw"] + 0.8 * (len(d["sources"]) - 1), 2)
         out.append(d)
@@ -692,8 +697,8 @@ def write_markdown(daily, weekly):
         block(f"AI/ML: haftalik top {TOP_N} — {year}, {week}-hafta", weekly), encoding="utf-8")
 
 
-PAGE_FIELDS = ("id", "title", "title_uz", "summary", "summary_uz", "url", "sources", "published", "discuss", "kind",
-               "pop_label")
+PAGE_FIELDS = ("id", "title", "title_uz", "summary", "summary_uz", "url", "sources", "published", "first_seen",
+               "discuss", "kind", "pop_label")
 
 
 def build_lists(con, now):
@@ -718,7 +723,30 @@ def write_html(lists, items, status):
         "status": status, "repo": REPO_URL, "telegram": TG_CHANNEL if TG_CHANNEL.startswith("@") else "",
     }
     data = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
-    HTML_PATH.write_text(TEMPLATE.replace("__DATA__", data), encoding="utf-8")
+    HTML_PATH.write_text(TEMPLATE.replace("__OG__", og_tags()).replace("__DATA__", data), encoding="utf-8")
+
+
+def og_tags() -> str:
+    """Havola Telegram va boshqa joylarda sarlavha, tavsif va rasm bilan ko'rinishi uchun."""
+    title = "AI/ML yangiliklar — kunlik va haftalik top 10"
+    desc = "Sun'iy intellekt va mashinali o'rganish bo'yicha eng muhim yangiliklar. Har 3 soatda yangilanadi."
+    tags = [("property", "og:type", "website"), ("property", "og:site_name", "AI/ML yangiliklar"),
+            ("property", "og:title", title), ("property", "og:description", desc),
+            ("property", "og:locale", "uz_UZ"), ("name", "twitter:card", "summary_large_image"),
+            ("name", "twitter:title", title), ("name", "twitter:description", desc)]
+    if SITE_URL:
+        img = SITE_URL.rstrip("/") + "/og.png"
+        tags += [("property", "og:url", SITE_URL), ("property", "og:image", img),
+                 ("property", "og:image:width", "1200"), ("property", "og:image:height", "630"),
+                 ("name", "twitter:image", img)]
+    out = [f'<meta {a}="{k}" content="{html.escape(v, quote=True)}">' for a, k, v in tags]
+    if SITE_URL:
+        out.append(f'<link rel="canonical" href="{html.escape(SITE_URL, quote=True)}">')
+    out.append('<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E'
+               '%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23111%22/%3E%3Ctext x=%2232%22 y=%2242%22 '
+               'font-family=%22Helvetica,Arial,sans-serif%22 font-size=%2228%22 font-weight=%22700%22 fill=%22white%22 '
+               'text-anchor=%22middle%22%3EAI%3C/text%3E%3C/svg%3E">')
+    return "\n".join(out)
 
 
 UZ_MONTHS = ("yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul",
@@ -855,58 +883,100 @@ TEMPLATE = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light">
-<title>AI/ML News</title>
-<meta name="description" content="Daily and weekly top 10 AI and machine learning news.">
+<title>AI/ML yangiliklar</title>
+<meta name="description" content="Sun'iy intellekt va mashinali o'rganish: kunlik va haftalik top 10 yangilik. Har 3 soatda yangilanadi.">
+__OG__
+<script>
+  // Mavzu sahifa chizilishidan oldin qo'llanadi, aks holda tungi rejimda oq "chaqnash" bo'ladi
+  try { if (localStorage.getItem("theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch {}
+</script>
 <style>
+  :root {
+    --bg: #fff; --ink: #111; --soft: #333; --muted: #999; --faint: #bbb;
+    --line: #eee; --line-2: #f2f2f2; --border: #e5e5e5; --hover-border: #bbb;
+    --chip-bg: #fff; --chip-ink: #555; --on: #111; --on-ink: #fff;
+    --accent: #2563eb; --sum-bg: #f7f7f7; --read: #9a9a9a;
+    --new-bg: #e8f0ff; --new-ink: #1d4ed8;
+    --tg: #229ed9; --tg-border: #cfe9f6; --tg-hover: #f0f9fe;
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --bg: #121214; --ink: #ececec; --soft: #c8c8cc; --muted: #85858d; --faint: #5c5c64;
+    --line: #26262b; --line-2: #1f1f23; --border: #303036; --hover-border: #55555d;
+    --chip-bg: #121214; --chip-ink: #b4b4ba; --on: #ececec; --on-ink: #121214;
+    --accent: #7aa2ff; --sum-bg: #1c1c20; --read: #6c6c74;
+    --new-bg: #1c2742; --new-ink: #9db8ff;
+    --tg: #5ab8e8; --tg-border: #23465a; --tg-hover: #16242d;
+    color-scheme: dark;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #fff; color: #111;
+  body { margin: 0; background: var(--bg); color: var(--ink);
          font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
          -webkit-font-smoothing: antialiased; }
   .wrap { max-width: 680px; margin: 0 auto; padding: 48px 20px 64px; }
-  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
   h1 { font-size: 24px; margin: 0; letter-spacing: -0.02em; }
-  .updated { color: #999; font-size: 13px; margin-top: 4px; }
+  .updated { color: var(--muted); font-size: 13px; margin-top: 4px; }
 
-  .lang { display: flex; border: 1px solid #e5e5e5; border-radius: 8px; overflow: hidden; flex: none; }
-  .lang button { border: 0; background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: #999;
-                 padding: 5px 11px; cursor: pointer; }
-  .lang button + button { border-left: 1px solid #e5e5e5; }
-  .lang button[aria-pressed="true"] { background: #111; color: #fff; }
+  .actions { display: flex; gap: 8px; align-items: center; flex: none; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; height: 30px; border-radius: 8px;
+         border: 1px solid var(--border); background: var(--bg); color: var(--muted); font: inherit;
+         font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; }
+  .btn:hover { border-color: var(--hover-border); color: var(--ink); }
+  .theme { width: 32px; padding: 0; }
+  .theme svg { width: 16px; height: 16px; }
+  .tg { padding: 0 11px; color: var(--tg); border-color: var(--tg-border); }
+  .tg:hover { background: var(--tg-hover); color: var(--tg); border-color: var(--tg-border); }
+  .lang { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; height: 30px; }
+  .lang button { border: 0; background: var(--bg); font: inherit; font-size: 13px; font-weight: 600;
+                 color: var(--muted); padding: 0 11px; cursor: pointer; }
+  .lang button + button { border-left: 1px solid var(--border); }
+  .lang button[aria-pressed="true"] { background: var(--on); color: var(--on-ink); }
 
-  .tabs { display: flex; gap: 24px; margin: 28px 0 8px; border-bottom: 1px solid #eee; }
-  .tabs button { border: 0; background: none; font: inherit; font-size: 15px; color: #999; cursor: pointer;
+  .tabs { display: flex; gap: 24px; margin: 28px 0 8px; border-bottom: 1px solid var(--line); }
+  .tabs button { border: 0; background: none; font: inherit; font-size: 15px; color: var(--muted); cursor: pointer;
                  padding: 0 0 10px; margin-bottom: -1px; border-bottom: 2px solid transparent; }
-  .tabs button:hover { color: #111; }
-  .tabs button[aria-selected="true"] { color: #111; font-weight: 600; border-color: #111; }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-color: var(--ink); }
 
   .kinds { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 6px; }
-  .kinds button { border: 1px solid #e5e5e5; background: #fff; font: inherit; font-size: 13px; color: #555;
-                  padding: 4px 12px; border-radius: 99px; cursor: pointer; }
-  .kinds button:hover { border-color: #bbb; }
-  .kinds button[aria-pressed="true"] { background: #111; border-color: #111; color: #fff; }
-  .actions { display: flex; gap: 8px; align-items: center; flex: none; }
-  .tg { font-size: 13px; font-weight: 600; color: #229ed9; text-decoration: none; border: 1px solid #cfe9f6;
-        padding: 5px 11px; border-radius: 8px; }
-  .tg:hover { background: #f0f9fe; }
+  .kinds button { border: 1px solid var(--border); background: var(--chip-bg); font: inherit; font-size: 13px;
+                  color: var(--chip-ink); padding: 4px 12px; border-radius: 99px; cursor: pointer; }
+  .kinds button:hover { border-color: var(--hover-border); }
+  .kinds button[aria-pressed="true"] { background: var(--on); border-color: var(--on); color: var(--on-ink); }
 
   ol { list-style: none; margin: 0; padding: 0; }
-  li { display: flex; gap: 14px; padding: 16px 0; border-bottom: 1px solid #f2f2f2; }
+  li { display: flex; gap: 14px; padding: 16px 0; border-bottom: 1px solid var(--line-2); }
   li > div { min-width: 0; }
-  .num { flex: 0 0 22px; text-align: right; color: #bbb; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .title { color: #111; font-weight: 600; text-decoration: none; line-height: 1.4; }
-  .title:hover { color: #2563eb; }
-  .meta { margin-top: 4px; font-size: 13px; color: #999; }
-  .meta a { color: #999; }
-  .meta a:hover { color: #2563eb; }
-  .about { border: 0; background: none; padding: 0; font: inherit; color: #2563eb; cursor: pointer; }
-  .about:hover { text-decoration: underline; }
-  .sum { margin: 8px 0 0; padding: 10px 12px; background: #f7f7f7; border-radius: 8px;
-         font-size: 14.5px; line-height: 1.55; color: #333; }
-  .empty { color: #999; padding: 40px 0; text-align: center; }
+  .num { flex: 0 0 22px; text-align: right; color: var(--faint); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .title { color: var(--ink); font-weight: 600; text-decoration: none; line-height: 1.4; }
+  .title:hover { color: var(--accent); }
+  li.read .title { color: var(--read); font-weight: 500; }
+  .new { display: inline-block; vertical-align: 2px; margin-right: 6px; padding: 1px 7px; border-radius: 99px;
+         background: var(--new-bg); color: var(--new-ink); font-size: 11px; font-weight: 700; letter-spacing: .02em; }
+  .meta { margin-top: 4px; font-size: 13px; color: var(--muted); }
+  .meta a { color: var(--muted); }
+  .meta a:hover { color: var(--accent); }
+  .link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; }
+  .link:hover { text-decoration: underline; }
+  .link.plain { color: var(--muted); }
+  .link.plain:hover { color: var(--accent); }
+  .sum { margin: 8px 0 0; padding: 10px 12px; background: var(--sum-bg); border-radius: 8px;
+         font-size: 14.5px; line-height: 1.55; color: var(--soft); }
+  .empty { color: var(--muted); padding: 40px 0; text-align: center; }
 
-  footer { margin-top: 32px; font-size: 13px; color: #999; display: flex; gap: 16px; flex-wrap: wrap; }
-  footer a { color: #999; }
+  footer { margin-top: 32px; font-size: 13px; color: var(--muted); display: flex; gap: 16px; flex-wrap: wrap; }
+  footer a { color: var(--muted); }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0;
+           background: var(--on); color: var(--on-ink); padding: 8px 14px; border-radius: 8px; font-size: 14px;
+           transition: opacity .2s, transform .2s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 480px) {
+    .wrap { padding-top: 32px; }
+    header { flex-direction: column; }
+  }
 </style>
 </head>
 <body>
@@ -917,7 +987,8 @@ TEMPLATE = r"""<!DOCTYPE html>
       <div class="updated" id="updated"></div>
     </div>
     <div class="actions">
-      <a class="tg" id="tg" target="_blank" rel="noopener" hidden>Telegram</a>
+      <a class="btn tg" id="tg" target="_blank" rel="noopener" hidden>Telegram</a>
+      <button class="btn theme" id="theme" type="button"></button>
       <div class="lang" role="group" aria-label="Language">
         <button data-lang="en">EN</button>
         <button data-lang="uz">UZ</button>
@@ -942,15 +1013,18 @@ TEMPLATE = r"""<!DOCTYPE html>
 
   <footer id="footer"></footer>
 </div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
 const DATA = __DATA__;
 const T = {
   en: {
     title: "AI/ML News", daily: "Today", weekly: "This week", recent: "All",
     updated: "Updated", about: "What's it about?", hide: "Hide", discuss: "discussion",
+    share: "Share", copied: "Link copied", isNew: "NEW",
     empty: "No news yet.", emptyKind: "Nothing in this category yet.",
     archive: "Archive", translated: "", translating: "",
     all: "All", release: "New releases", research: "Research", guide: "Guides", kindsLabel: "Category",
+    dark: "Night mode", light: "Day mode",
     min: n => n === 1 ? "1 minute ago" : n + " minutes ago",
     hour: n => n === 1 ? "1 hour ago" : n + " hours ago",
     day: n => n === 1 ? "yesterday" : n + " days ago",
@@ -958,21 +1032,51 @@ const T = {
   uz: {
     title: "AI/ML yangiliklar", daily: "Bugun", weekly: "Shu hafta", recent: "Barchasi",
     updated: "Yangilandi", about: "Nima haqida?", hide: "Yopish", discuss: "muhokama",
+    share: "Ulashish", copied: "Havola nusxalandi", isNew: "YANGI",
     empty: "Hozircha yangilik yo'q.", emptyKind: "Bu turda hozircha yangilik yo'q.",
     archive: "Arxiv", translated: "Google Translate orqali tarjima qilingan",
-    all: "Hammasi", release: "Yangi relizlar", research: "Tadqiqotlar", guide: "Qo'llanmalar", kindsLabel: "Turi",
     translating: "Tarjima qilinmoqda…",
+    all: "Hammasi", release: "Yangi relizlar", research: "Tadqiqotlar", guide: "Qo'llanmalar", kindsLabel: "Turi",
+    dark: "Tungi rejim", light: "Kunduzgi rejim",
     min: n => n + " daqiqa oldin",
     hour: n => n + " soat oldin",
     day: n => n === 1 ? "kecha" : n + " kun oldin",
   },
 };
-const params = new URLSearchParams(location.search);
-let lang = params.get("lang") || localStorage.getItem("lang") || "en";
-if (!T[lang]) lang = "en";
+
+// --- Saqlangan sozlamalar (faqat shu brauzerda) ---
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+// Til: ?lang=..., keyin saqlangan tanlov, keyin brauzer tili (o'zbek yoki rus bo'lsa — o'zbekcha)
+function detectLang() {
+  const q = new URLSearchParams(location.search).get("lang");
+  if (T[q]) return q;
+  let saved = null;
+  try { saved = localStorage.getItem("lang"); } catch {}
+  if (T[saved]) return saved;
+  const langs = navigator.languages || [navigator.language || ""];
+  return langs.some(l => /^(uz|ru)\b/i.test(l)) ? "uz" : "en";
+}
+let lang = detectLang();
 let tab = "daily", kind = "all";
 const open = new Set();
 const list = document.getElementById("list");
+
+// "Yangi" belgisi: oldingi tashrifdan keyin topilgan yangiliklar. Birinchi tashrifda belgi yo'q.
+const lastVisit = store.get("lastVisit", null);
+const isNew = it => lastVisit !== null && it.first_seen > lastVisit;
+store.set("lastVisit", Math.floor(Date.now() / 1000));
+
+// O'qilganlar: sarlavhasi bosilgan yangiliklar (oxirgi 500 tasi)
+let read = new Set(store.get("read", []));
+function markRead(id) {
+  if (read.has(id)) return;
+  read.add(id);
+  store.set("read", [...read].slice(-500));
+}
 
 function ago(ts) {
   const t = T[lang];
@@ -989,8 +1093,7 @@ const pick = (it, f) => (lang === "uz" && (it[f + "_uz"] || cache[it[f]])) || it
 
 // --- Brauzerda tarjima: server tarjima qila olmagan matnlar uchun (Google Translate) ---
 const KEEP = /\b(Gemini|Gemma|Claude(?: Code)?|ChatGPT|Codex|OpenAI|Anthropic|DeepMind|Llama|Mistral|Qwen|DeepSeek|Grok|Copilot|Cursor|Sora|Veo|Imagen|Midjourney|Perplexity|Phi|Whisper|Stable Diffusion|Hugging Face|NVIDIA|Siri|Alexa|Apple Intelligence|Thinking Machines|Transformers|PyTorch|TensorFlow|JAX|Hacker News|Show HN|Ask HN|Astra|Agent Mode|Notebook ?LM|AI Studio|Vertex AI|Bedrock|Azure)\b/g;
-let cache = {};
-try { cache = JSON.parse(localStorage.getItem("tr_uz") || "{}"); } catch {}
+let cache = store.get("tr_uz", {});
 let translating = false;
 
 async function gtranslate(text) {
@@ -1025,7 +1128,7 @@ async function translateMissing() {
   await Promise.all(Array.from({length: 3}, worker));
   const keep = new Set(Object.values(DATA.items).flatMap(it => [it.title, it.summary]));
   cache = Object.fromEntries(Object.entries(cache).filter(([k]) => keep.has(k)));  // eski tarjimalarni tozalaymiz
-  try { localStorage.setItem("tr_uz", JSON.stringify(cache)); } catch {}
+  store.set("tr_uz", cache);
   translating = false; render();
 }
 
@@ -1034,20 +1137,29 @@ function renderList() {
   if (!items.length) { list.innerHTML = `<p class="empty">${kind === "all" ? t.empty : t.emptyKind}</p>`; return; }
   list.innerHTML = items.map((it, i) => {
     const sum = pick(it, "summary"), isOpen = open.has(it.id);
+    const stars = it.sources[0] === "GitHub" && it.pop_label ? ` · ${esc(it.pop_label)}` : "";
+    const discuss = it.discuss ? ` · <a href="${esc(it.discuss)}" target="_blank" rel="noopener">${t.discuss}</a>` : "";
+    const about = sum
+      ? ` · <button class="link" data-act="about" data-id="${esc(it.id)}" aria-expanded="${isOpen}">${isOpen ? t.hide : t.about}</button>` : "";
     return `
-    <li>
+    <li class="${read.has(it.id) ? "read" : ""}">
       <span class="num">${i + 1}</span>
       <div>
-        <a class="title" href="${esc(it.url)}" target="_blank" rel="noopener">${esc(pick(it, "title"))}</a>
-        <div class="meta">${esc(it.sources[0])} · ${ago(it.published)}${it.sources[0] === "GitHub" && it.pop_label
-          ? ` · ${esc(it.pop_label)}` : ""}${it.discuss
-          ? ` · <a href="${esc(it.discuss)}" target="_blank" rel="noopener">${t.discuss}</a>` : ""}${sum
-          ? ` · <button class="about" data-id="${esc(it.id)}" aria-expanded="${isOpen}">${isOpen ? t.hide : t.about}</button>` : ""}</div>
+        ${isNew(it) && !read.has(it.id) ? `<span class="new">${t.isNew}</span>` : ""}<a class="title" data-id="${esc(it.id)}"
+          href="${esc(it.url)}" target="_blank" rel="noopener">${esc(pick(it, "title"))}</a>
+        <div class="meta">${esc(it.sources[0])} · ${ago(it.published)}${stars}${discuss}${about}
+          · <button class="link plain" data-act="share" data-id="${esc(it.id)}">${t.share}</button></div>
         ${sum && isOpen ? `<p class="sum">${esc(sum)}</p>` : ""}
       </div>
     </li>`;
   }).join("");
 }
+
+const ICONS = {
+  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+};
+const isDark = () => document.documentElement.dataset.theme === "dark";
 
 function render() {
   const t = T[lang];
@@ -1056,6 +1168,9 @@ function render() {
   document.getElementById("h1").textContent = t.title;
   document.getElementById("updated").textContent = translating ? t.translating : t.updated + " " + ago(DATA.updated);
   document.querySelectorAll(".lang button").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+  const th = document.getElementById("theme");
+  th.innerHTML = isDark() ? ICONS.sun : ICONS.moon;
+  th.title = th.ariaLabel = isDark() ? t.light : t.dark;
   document.querySelectorAll(".tabs button").forEach(b => {
     b.textContent = t[b.dataset.tab];
     b.setAttribute("aria-selected", b.dataset.tab === tab);
@@ -1072,12 +1187,41 @@ function render() {
   renderList();
 }
 
+let toastTimer;
+function toast(text) {
+  const el = document.getElementById("toast");
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
+}
+
+async function share(it) {
+  const title = pick(it, "title");
+  if (navigator.share) {  // telefonda: tizimning ulashish oynasi (Telegram va boshqalar)
+    try { await navigator.share({ title, url: it.url }); } catch {}
+    return;
+  }
+  try { await navigator.clipboard.writeText(it.url); }
+  catch {
+    const ta = Object.assign(document.createElement("textarea"), { value: it.url });
+    document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove();
+  }
+  toast(T[lang].copied);
+}
+
 document.querySelectorAll(".lang button").forEach(b => b.onclick = () => {
   lang = b.dataset.lang;
-  localStorage.setItem("lang", lang);
+  try { localStorage.setItem("lang", lang); } catch {}
   render();
   if (lang === "uz") translateMissing();
 });
+document.getElementById("theme").onclick = () => {
+  if (isDark()) delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = "dark";
+  try { localStorage.setItem("theme", isDark() ? "dark" : "light"); } catch {}
+  render();
+};
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
 document.querySelectorAll(".kinds button").forEach(b => b.onclick = () => { kind = b.dataset.kind; render(); });
 if (DATA.telegram) {
@@ -1086,9 +1230,17 @@ if (DATA.telegram) {
   tg.hidden = false;
 }
 list.addEventListener("click", e => {
-  const b = e.target.closest(".about");
+  const title = e.target.closest(".title");
+  if (title) {  // havola yangi tabda ochiladi, ro'yxatda esa o'qilgan deb belgilanadi
+    markRead(title.dataset.id);
+    setTimeout(renderList, 0);
+    return;
+  }
+  const b = e.target.closest("[data-act]");
   if (!b) return;
-  open.has(b.dataset.id) ? open.delete(b.dataset.id) : open.add(b.dataset.id);
+  const it = DATA.items[b.dataset.id];
+  if (b.dataset.act === "share") { share(it); return; }
+  open.has(it.id) ? open.delete(it.id) : open.add(it.id);
   renderList();
 });
 render();
