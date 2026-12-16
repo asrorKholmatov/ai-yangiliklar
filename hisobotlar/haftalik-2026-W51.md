@@ -2,7 +2,7 @@
 
 1. [GPT-6.3 Astra](https://simonwillison.net/2026/Dec/11/gpt-63-astra/) · *Simon Willison, Hacker News* — 1777 ball · 1009 izoh
    > GPT-6.3 Astra Presumably OpenAI's last flagship model of 2026? It looks like it's a really good one. OpenAI's self-reported benchmarks are strong: On Terminal-Bench 4.1, GPT‑6.3 Astra scores higher than both Gemini 4 Neon and Claude Fable 5.2, at one-tenth of Fable’s cost per…
-2. [GPT-6.3 Astra is a beast at video creation and 3D modeling](https://simonwillison.net/2026/Dec/13/astra-is-a-beast/) · *Simon Willison, Hacker News* — 914 ball · 434 izoh
+2. [GPT-6.3 Astra is a beast at video creation and 3D modeling](https://simonwillison.net/2026/Dec/13/astra-is-a-beast/) · *Simon Willison, Hacker News* — 914 ball · 435 izoh
    > It's only been generally available for about 48 hours, but it's quickly becoming apparent that one of the most impressive capabilities of OpenAI's new GPT-6.3 Astra is its talent for 2D and 3D animation and modeling. I'll share some of my own experiments and dig into how it…
 3. [How much water and electricity does AI use?](https://openai.com/index/how-much-water-and-electricity-does-ai-use) · *OpenAI, Hacker News* — 268 ball · 283 izoh
    > New research estimates the energy, water and emissions used to answer ChatGPT and Codex queries. Explore the findings, methodology and limits.
