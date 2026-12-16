@@ -31,11 +31,12 @@ import sqlite3
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
@@ -47,6 +48,15 @@ DB_PATH = DATA_DIR / "news.db"
 HTML_PATH = DATA_DIR / "index.html"
 REPORTS_DIR = Path(os.environ.get("AI_NEWS_REPORTS", DATA_DIR / "hisobotlar")).expanduser()
 REPO_URL = os.environ.get("AI_NEWS_REPO", "")  # saytdagi arxiv havolasi uchun (ixtiyoriy)
+SITE_URL = os.environ.get("AI_NEWS_SITE", "")  # Telegram xabaridagi sayt havolasi (ixtiyoriy)
+
+# Telegram kanal (ixtiyoriy). Token bo'lmasa, hech narsa yuborilmaydi.
+TG_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+TG_CHANNEL = os.environ.get("TELEGRAM_CHANNEL", "")  # masalan: @ai_yangiliklar_uz
+TG_STATE = Path(os.environ.get("AI_NEWS_TG_STATE", DATA_DIR / "telegram.json")).expanduser()
+TG_DAILY_HOUR = 8                    # kunlik top 10: shu soatdan keyingi birinchi ishga tushishda
+TG_WEEKLY_DAY, TG_WEEKLY_HOUR = 6, 20  # haftalik top 10: yakshanba, 20:00 dan keyin
+KINDS = ("release", "research", "guide")
 
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X) ai-news-digest/1.0"
 DAY = 24 * 3600
@@ -345,22 +355,36 @@ def load(con, since):
     return sorted(out, key=lambda d: d["score"], reverse=True)
 
 
-KIND_RULES = [
-    ("Qo'llanma", re.compile(r"\b(tutorial|guide|how to|how i|course|explained|from scratch|lessons|walkthrough|cookbook)\b", re.I)),
-    ("Tadqiqot", re.compile(r"\b(paper|arxiv|study|technical report|benchmark\w*|research)\b", re.I)),
-    ("Yangi reliz", re.compile(r"\b(releas\w*|launch\w*|introduc\w*|announc\w*|unveil\w*|now available|open[- ]sourc\w*|"
-                               r"open[- ]weights?|gpt-?\d[\w.]*|claude \w+ \d|gemini \d|llama \d|qwen\d?|deepseek[- ]\w+)\b", re.I)),
-]
+# Yangilik turlari (saytdagi filtr va Telegram uchun): release / research / guide / news
+GUIDE_RE = re.compile(
+    r"\b(tutorial|guide|how to|how i|how we|course|explained|explainer|from scratch|lessons|walkthrough|"
+    r"cookbook|hands-on|step[- ]by[- ]step|best practices|tips|deep dive|primer|building|build an?|"
+    r"fine-?tun(e|ing)|deploy(ing)?|optimi[sz]ing|getting started|introduction to)\b", re.I)
+RELEASE_RE = re.compile(
+    r"\b(releas(e|es|ed|ing)|launch(es|ed|ing)?|introduc(es|ed|ing)|announc(es|ed|ing)|unveil(s|ed)?|"
+    r"now available|available (now|today)|rolls? out|rolling out|debuts?|open-sources|ships|"
+    r"meet|say hello to|show hn)\b|\b(gpt|claude|gemini|gemma|llama|qwen|deepseek|mistral|grok|phi)[- ]?v?\d", re.I)
+RESEARCH_RE = re.compile(
+    r"\b(paper|arxiv|study|studies|technical report|benchmark\w*|researchers?|we find|findings|"
+    r"evaluat(e|ing|ion)|dataset|state[- ]of[- ]the[- ]art|sota)\b", re.I)
+RESEARCH_SOURCES = {"HF Papers", "BAIR (Berkeley)", "Google Research", "Microsoft Research", "Import AI"}
+GUIDE_SOURCES = {"Hugging Face", "NVIDIA Developer"}
 
 
 def kind(d) -> str:
-    """Yangilik turi: Qo'llanma / Tadqiqot / Yangi reliz / Yangilik."""
-    if "HF Papers" in d["sources"]:
-        return "Tadqiqot"
-    for name, rx in KIND_RULES:
-        if rx.search(d["title"]):
-            return name
-    return "Yangilik"
+    """Yangilik turi: release (yangi model/vosita), research, guide (qo'llanma) yoki news."""
+    title, sources = d["title"], set(d["sources"])
+    if "HF Papers" in sources or "arxiv.org" in d["url"]:
+        return "research"
+    if GUIDE_RE.search(title):
+        return "guide"
+    if RELEASE_RE.search(title):
+        return "release"
+    if RESEARCH_RE.search(title) or sources & RESEARCH_SOURCES:
+        return "research"
+    if sources & GUIDE_SOURCES:
+        return "guide"
+    return "news"
 
 
 def top(items, n=TOP_N):
@@ -504,18 +528,106 @@ def write_markdown(daily, weekly):
         block(f"AI/ML: haftalik top {TOP_N} — {year}, {week}-hafta", weekly), encoding="utf-8")
 
 
-PAGE_FIELDS = ("id", "title", "title_uz", "summary", "summary_uz", "url", "sources", "published", "discuss")
+PAGE_FIELDS = ("id", "title", "title_uz", "summary", "summary_uz", "url", "sources", "published", "discuss", "kind")
 
 
-def write_html(daily, weekly, recent, status):
-    slim = lambda items: [{k: it[k] for k in PAGE_FIELDS} for it in items]
+def build_lists(con, now):
+    """Har bir bo'lim (bugun/hafta/barchasi) va tur uchun ro'yxatlar."""
+    recent, week = load(con, now - DAY), load(con, now - WEEK)
+    lists = {
+        "daily": {"all": top(recent)}, "weekly": {"all": top(week)}, "recent": {"all": recent[:60]},
+    }
+    for k in KINDS:
+        lists["daily"][k] = top([it for it in recent if it["kind"] == k])
+        lists["weekly"][k] = top([it for it in week if it["kind"] == k])
+        lists["recent"][k] = [it for it in recent if it["kind"] == k][:60]
+    items = {it["id"]: it for tab in lists.values() for lst in tab.values() for it in lst}
+    return lists, items
+
+
+def write_html(lists, items, status):
     payload = {
         "updated": int(time.time()),
-        "daily": slim(daily), "weekly": slim(weekly), "recent": slim(recent),
-        "status": status, "repo": REPO_URL,
+        "items": {i: {k: it[k] for k in PAGE_FIELDS} for i, it in items.items()},
+        "lists": {tab: {k: [it["id"] for it in lst] for k, lst in kinds.items()} for tab, kinds in lists.items()},
+        "status": status, "repo": REPO_URL, "telegram": TG_CHANNEL if TG_CHANNEL.startswith("@") else "",
     }
     data = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
     HTML_PATH.write_text(TEMPLATE.replace("__DATA__", data), encoding="utf-8")
+
+
+UZ_MONTHS = ("yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul",
+             "avgust", "sentyabr", "oktyabr", "noyabr", "dekabr")
+
+
+def uz_date(d) -> str:
+    return f"{d.day}-{UZ_MONTHS[d.month - 1]}"
+
+
+def tg_message(heading, items) -> str:
+    """Telegram uchun HTML xabar: o'zbekcha sarlavhalar va havolalar."""
+    lines = [f"<b>{html.escape(heading, quote=False)}</b>", ""]
+    for i, it in enumerate(items, 1):
+        title = it.get("title_uz") or it["title"]
+        lines.append(f'{i}. <a href="{html.escape(it["url"], quote=True)}">{html.escape(title, quote=False)}</a>')
+        lines.append(f"<i>{html.escape(it['sources'][0], quote=False)}</i>")
+        lines.append("")
+    if SITE_URL:
+        lines.append(f'🌐 <a href="{html.escape(SITE_URL, quote=True)}">Barcha yangiliklar saytda</a>')
+    return "\n".join(lines).strip()
+
+
+def tg_send(text) -> bool:
+    body = json.dumps({"chat_id": TG_CHANNEL, "text": text, "parse_mode": "HTML",
+                       "link_preview_options": {"is_disabled": True}}).encode()
+    req = urllib.request.Request(f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage", data=body,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.loads(r.read()).get("ok", False)
+    except urllib.error.HTTPError as e:  # tokenni chiqarmaslik uchun faqat Telegram javobini ko'rsatamiz
+        print(f"   ! Telegram: {e.code} {e.read().decode('utf-8', 'ignore')[:200]}")
+        return False
+    except Exception as e:
+        print(f"   ! Telegram: {type(e).__name__}")
+        return False
+
+
+def telegram(daily, weekly, force=False, preview=False):
+    """Kunlik top 10 ni har kuni ertalab, haftaliksini yakshanba kechqurun kanalga yuboradi."""
+    now = datetime.now()
+    year, week, _ = now.isocalendar()
+    start = now - timedelta(days=6)
+    week_range = (f"{start.day}–{uz_date(now)}" if start.month == now.month
+                  else f"{uz_date(start)} – {uz_date(now)}")
+    posts = {
+        "daily": (f"{now:%Y-%m-%d}", now.hour >= TG_DAILY_HOUR,
+                  tg_message(f"🗞 AI/ML: kunning top 10 yangiligi · {uz_date(now)}", daily)),
+        "weekly": (f"{year}-W{week:02d}", now.weekday() == TG_WEEKLY_DAY and now.hour >= TG_WEEKLY_HOUR,
+                   tg_message(f"🏆 AI/ML: haftaning top 10 yangiligi · {week_range}", weekly)),
+    }
+    if preview:
+        for key, (_, _, text) in posts.items():
+            print(f"----- {key} -----\n{text}\n")
+        return
+    if not (TG_TOKEN and TG_CHANNEL):
+        return
+    try:
+        state = json.loads(TG_STATE.read_text())
+    except (OSError, ValueError):
+        state = {}
+    for key, (stamp, due, text) in posts.items():
+        if key == "weekly" and force:
+            continue  # sinov uchun faqat kunlik yuboriladi
+        if (force or due) and state.get(key) != stamp:
+            if tg_send(text):
+                state[key] = stamp
+                print(f"   Telegram: {key} top 10 yuborildi")
+        elif force and state.get(key) == stamp:
+            if tg_send(text):
+                print(f"   Telegram: {key} top 10 qayta yuborildi (sinov)")
+    TG_STATE.parent.mkdir(parents=True, exist_ok=True)
+    TG_STATE.write_text(json.dumps(state, indent=2) + "\n")
 
 
 def notify(con, daily):
@@ -541,15 +653,14 @@ def main():
     new = save(con, items)
 
     now = int(time.time())
-    recent = load(con, now - DAY)
-    daily, weekly = top(recent), top(load(con, now - WEEK))
-    shown = {it["id"]: it for it in daily + weekly + recent[:60]}
+    lists, shown = build_lists(con, now)
     tr_ok, tr_all = enrich(con, list(shown.values()))
-    recent = load(con, now - DAY)  # izoh va tarjimalar bilan qayta o'qiymiz
-    daily, weekly = top(recent), top(load(con, now - WEEK))
+    lists, shown = build_lists(con, now)  # izoh va tarjimalar bilan qayta o'qiymiz
+    daily, weekly = lists["daily"]["all"], lists["weekly"]["all"]
 
-    write_html(daily, weekly, recent[:60], status)
+    write_html(lists, shown, status)
     write_markdown(daily, weekly)
+    telegram(daily, weekly, force="--telegram-now" in sys.argv, preview="--telegram-preview" in sys.argv)
     if not quiet:
         notify(con, daily)
     else:
@@ -596,6 +707,16 @@ TEMPLATE = r"""<!DOCTYPE html>
   .tabs button:hover { color: #111; }
   .tabs button[aria-selected="true"] { color: #111; font-weight: 600; border-color: #111; }
 
+  .kinds { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 6px; }
+  .kinds button { border: 1px solid #e5e5e5; background: #fff; font: inherit; font-size: 13px; color: #555;
+                  padding: 4px 12px; border-radius: 99px; cursor: pointer; }
+  .kinds button:hover { border-color: #bbb; }
+  .kinds button[aria-pressed="true"] { background: #111; border-color: #111; color: #fff; }
+  .actions { display: flex; gap: 8px; align-items: center; flex: none; }
+  .tg { font-size: 13px; font-weight: 600; color: #229ed9; text-decoration: none; border: 1px solid #cfe9f6;
+        padding: 5px 11px; border-radius: 8px; }
+  .tg:hover { background: #f0f9fe; }
+
   ol { list-style: none; margin: 0; padding: 0; }
   li { display: flex; gap: 14px; padding: 16px 0; border-bottom: 1px solid #f2f2f2; }
   li > div { min-width: 0; }
@@ -622,9 +743,12 @@ TEMPLATE = r"""<!DOCTYPE html>
       <h1 id="h1"></h1>
       <div class="updated" id="updated"></div>
     </div>
-    <div class="lang" role="group" aria-label="Language">
-      <button data-lang="en">EN</button>
-      <button data-lang="uz">UZ</button>
+    <div class="actions">
+      <a class="tg" id="tg" target="_blank" rel="noopener" hidden>Telegram</a>
+      <div class="lang" role="group" aria-label="Language">
+        <button data-lang="en">EN</button>
+        <button data-lang="uz">UZ</button>
+      </div>
     </div>
   </header>
 
@@ -632,6 +756,13 @@ TEMPLATE = r"""<!DOCTYPE html>
     <button role="tab" data-tab="daily" aria-selected="true"></button>
     <button role="tab" data-tab="weekly" aria-selected="false"></button>
     <button role="tab" data-tab="recent" aria-selected="false"></button>
+  </div>
+
+  <div class="kinds" role="group">
+    <button data-kind="all"></button>
+    <button data-kind="release"></button>
+    <button data-kind="research"></button>
+    <button data-kind="guide"></button>
   </div>
 
   <ol id="list"></ol>
@@ -644,7 +775,9 @@ const T = {
   en: {
     title: "AI/ML News", daily: "Today", weekly: "This week", recent: "All",
     updated: "Updated", about: "What's it about?", hide: "Hide", discuss: "discussion",
-    empty: "No news yet.", archive: "Archive", translated: "", translating: "",
+    empty: "No news yet.", emptyKind: "Nothing in this category yet.",
+    archive: "Archive", translated: "", translating: "",
+    all: "All", release: "New releases", research: "Research", guide: "Guides", kindsLabel: "Category",
     min: n => n === 1 ? "1 minute ago" : n + " minutes ago",
     hour: n => n === 1 ? "1 hour ago" : n + " hours ago",
     day: n => n === 1 ? "yesterday" : n + " days ago",
@@ -652,7 +785,9 @@ const T = {
   uz: {
     title: "AI/ML yangiliklar", daily: "Bugun", weekly: "Shu hafta", recent: "Barchasi",
     updated: "Yangilandi", about: "Nima haqida?", hide: "Yopish", discuss: "muhokama",
-    empty: "Hozircha yangilik yo'q.", archive: "Arxiv", translated: "Google Translate orqali tarjima qilingan",
+    empty: "Hozircha yangilik yo'q.", emptyKind: "Bu turda hozircha yangilik yo'q.",
+    archive: "Arxiv", translated: "Google Translate orqali tarjima qilingan",
+    all: "Hammasi", release: "Yangi relizlar", research: "Tadqiqotlar", guide: "Qo'llanmalar", kindsLabel: "Turi",
     translating: "Tarjima qilinmoqda…",
     min: n => n + " daqiqa oldin",
     hour: n => n + " soat oldin",
@@ -662,7 +797,7 @@ const T = {
 const params = new URLSearchParams(location.search);
 let lang = params.get("lang") || localStorage.getItem("lang") || "en";
 if (!T[lang]) lang = "en";
-let tab = "daily";
+let tab = "daily", kind = "all";
 const open = new Set();
 const list = document.getElementById("list");
 
@@ -695,7 +830,7 @@ async function gtranslate(text) {
 
 async function translateMissing() {
   const todo = new Set();
-  for (const k of ["daily", "weekly", "recent"]) for (const it of DATA[k]) {
+  for (const it of Object.values(DATA.items)) {
     if (!it.title_uz && !cache[it.title]) todo.add(it.title);
     if (it.summary && !it.summary_uz && !cache[it.summary]) todo.add(it.summary);
   }
@@ -714,15 +849,15 @@ async function translateMissing() {
     }
   };
   await Promise.all(Array.from({length: 3}, worker));
-  const keep = new Set(["daily", "weekly", "recent"].flatMap(k => DATA[k].flatMap(it => [it.title, it.summary])));
+  const keep = new Set(Object.values(DATA.items).flatMap(it => [it.title, it.summary]));
   cache = Object.fromEntries(Object.entries(cache).filter(([k]) => keep.has(k)));  // eski tarjimalarni tozalaymiz
   try { localStorage.setItem("tr_uz", JSON.stringify(cache)); } catch {}
   translating = false; render();
 }
 
 function renderList() {
-  const t = T[lang], items = DATA[tab];
-  if (!items.length) { list.innerHTML = `<p class="empty">${t.empty}</p>`; return; }
+  const t = T[lang], items = DATA.lists[tab][kind].map(id => DATA.items[id]);
+  if (!items.length) { list.innerHTML = `<p class="empty">${kind === "all" ? t.empty : t.emptyKind}</p>`; return; }
   list.innerHTML = items.map((it, i) => {
     const sum = pick(it, "summary"), isOpen = open.has(it.id);
     return `
@@ -750,6 +885,11 @@ function render() {
     b.textContent = t[b.dataset.tab];
     b.setAttribute("aria-selected", b.dataset.tab === tab);
   });
+  document.querySelector(".kinds").setAttribute("aria-label", t.kindsLabel);
+  document.querySelectorAll(".kinds button").forEach(b => {
+    b.textContent = t[b.dataset.kind];
+    b.setAttribute("aria-pressed", b.dataset.kind === kind);
+  });
   const parts = [];
   if (DATA.repo) parts.push(`<a href="${esc(DATA.repo)}/tree/main/hisobotlar" target="_blank" rel="noopener">${t.archive}</a>`);
   if (t.translated) parts.push(`<span>${t.translated}</span>`);
@@ -764,6 +904,12 @@ document.querySelectorAll(".lang button").forEach(b => b.onclick = () => {
   if (lang === "uz") translateMissing();
 });
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
+document.querySelectorAll(".kinds button").forEach(b => b.onclick = () => { kind = b.dataset.kind; render(); });
+if (DATA.telegram) {
+  const tg = document.getElementById("tg");
+  tg.href = "https://t.me/" + DATA.telegram.slice(1);
+  tg.hidden = false;
+}
 list.addEventListener("click", e => {
   const b = e.target.closest(".about");
   if (!b) return;

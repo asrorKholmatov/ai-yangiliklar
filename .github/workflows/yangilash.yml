@@ -5,6 +5,11 @@ on:
   schedule:
     - cron: "17 */3 * * *"   # har 3 soatda (UTC)
   workflow_dispatch:          # qo'lda ishga tushirish tugmasi
+    inputs:
+      telegram:
+        description: "Kunlik top 10 ni hozir Telegram kanalga yuborish (sinov)"
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ["agent.py", ".github/workflows/yangilash.yml"]
@@ -30,6 +35,11 @@ jobs:
       AI_NEWS_DIR: data
       AI_NEWS_REPORTS: hisobotlar
       AI_NEWS_REPO: ${{ github.server_url }}/${{ github.repository }}
+      AI_NEWS_SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+      AI_NEWS_TG_STATE: telegram-holat.json
+      # Telegram: Settings → Secrets and variables → Actions
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}   # Secrets bo'limida
+      TELEGRAM_CHANNEL: ${{ vars.TELEGRAM_CHANNEL }}          # Variables bo'limida, masalan @ai_yangiliklar_uz
     steps:
       - uses: actions/checkout@v7
 
@@ -46,7 +56,7 @@ jobs:
           restore-keys: news-db-
 
       - name: Agentni ishga tushirish
-        run: python agent.py --quiet
+        run: python agent.py --quiet ${{ inputs.telegram && '--telegram-now' || '' }}
 
       - name: Bazani saqlash
         uses: actions/cache/save@v6
@@ -59,6 +69,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add hisobotlar
+          if [ -f telegram-holat.json ]; then git add telegram-holat.json; fi
           git diff --cached --quiet || git commit -m "Hisobotlar: $(date '+%Y-%m-%d %H:%M')"
           git push || echo "Push o'tmadi, keyingi safar urinib ko'riladi"
 
