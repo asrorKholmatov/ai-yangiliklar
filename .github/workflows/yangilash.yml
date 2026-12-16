@@ -37,6 +37,7 @@ jobs:
       AI_NEWS_REPO: ${{ github.server_url }}/${{ github.repository }}
       AI_NEWS_SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
       AI_NEWS_TG_STATE: telegram-holat.json
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}   # GitHub qidiruv API limitini oshirish uchun
       # Telegram: Settings → Secrets and variables → Actions
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}                     # Secrets bo'limida
       TELEGRAM_CHANNEL: ${{ vars.TELEGRAM_CHANNEL || secrets.TELEGRAM_CHANNEL }}  # masalan @ai_yangiliklar_uz

@@ -90,6 +90,30 @@ REDDIT_SUBS: list[tuple[str, float]] = []
 HN_WEIGHT = 1.0
 HF_PAPERS_WEIGHT = 1.2
 
+# GitHub: so'nggi 7 kunda yaratilgan va eng ko'p yulduz olgan AI loyihalari
+GITHUB_WEIGHT = 1.0
+GITHUB_TOPICS = ("llm", "machine-learning", "ai-agents", "generative-ai")
+GITHUB_MIN_STARS = 50
+
+# arXiv: Hacker News'da muhokama qilinayotgan AI maqolalari (toifasi arXiv API'dan tekshiriladi)
+ARXIV_WEIGHT = 1.4
+ARXIV_AI_CATS = {"cs.LG", "cs.AI", "cs.CL", "cs.CV", "cs.NE", "cs.RO", "cs.IR", "cs.MA", "stat.ML"}
+ARXIV_ID_RE = re.compile(r"arxiv\.org/(?:abs|pdf|html)/(\d{4}\.\d{4,5})", re.I)
+
+# RSS lentasi yo'q saytlar: yangiliklar sahifasidagi havolalar + har bir maqola sahifasidan sana
+# (nom, ro'yxat sahifasi, maqola havolasi naqshi, sayt manzili, og'irlik)
+PAGE_SOURCES = [
+    ("Anthropic", "https://www.anthropic.com/news", r'href="(?:https://www\.anthropic\.com)?(/news/[a-z0-9-]+)"',
+     "https://www.anthropic.com", 4.0),
+    ("Meta AI", "https://ai.meta.com/blog/", r'href="(?:https://ai\.meta\.com)?(/blog/[a-z0-9-]+/?)"',
+     "https://ai.meta.com", 3.5),
+]
+PAGE_MAX_ARTICLES = 12
+
+SOURCE_WEIGHTS = {n: w for n, _, w, _ in RSS_SOURCES} | {n: w for n, *_, w in PAGE_SOURCES} | {
+    "Hacker News": HN_WEIGHT, "HF Papers": HF_PAPERS_WEIGHT, "GitHub": GITHUB_WEIGHT, "arXiv": ARXIV_WEIGHT,
+} | dict(REDDIT_SUBS)
+
 # Umumiy manbalarda (HN, aralash bloglar) faqat shu so'zlar bo'lsa olinadi
 AI_RE = re.compile(
     r"\b(ai|a\.i\.|agi|llms?|gpt[-\w.]*|o\d|chatgpt|machine[- ]learning|deep[- ]learning|neural|"
@@ -116,8 +140,8 @@ KEYWORD_BOOSTS = [(re.compile(p, re.I), w) for p, w in KEYWORD_BOOSTS]
 
 # ---------------------------------------------------------------- yordamchilar
 
-def fetch(url: str, timeout: int = 20) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
+def fetch(url: str, timeout: int = 20, headers: dict | None = None) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*", **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = r.read()
     # ba'zi saytlar (masalan, DeepMind) so'ralmasa ham gzip bilan siqib yuboradi
@@ -225,7 +249,7 @@ def from_hackernews():
     out = []
     for h in data.get("hits", []):
         title = h.get("title") or ""
-        if not AI_RE.search(title):
+        if not AI_RE.search(title) or ARXIV_ID_RE.search(h.get("url") or ""):
             continue
         pts, com = h.get("points") or 0, h.get("num_comments") or 0
         discuss = f"https://news.ycombinator.com/item?id={h['objectID']}"
@@ -267,11 +291,142 @@ def from_hf_papers():
     return out
 
 
+def from_github():
+    """GitHub'da tez mashhur bo'layotgan yangi AI loyihalari."""
+    since = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%d")
+    headers = {"Accept": "application/vnd.github+json"}
+    if os.environ.get("GITHUB_TOKEN"):  # GitHub Actions'da limit kattaroq bo'lishi uchun
+        headers["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
+    repos, errors = {}, []
+    for topic in GITHUB_TOPICS:
+        q = urllib.parse.quote(f"created:>{since} topic:{topic} stars:>={GITHUB_MIN_STARS}")
+        try:
+            data = json.loads(fetch(f"https://api.github.com/search/repositories?q={q}&sort=stars&order=desc"
+                                    "&per_page=25", headers=headers))
+        except Exception as e:  # limitga yetsak, olinganlari bilan davom etamiz
+            errors.append(e)
+            continue
+        for r in data.get("items", []):
+            repos[r["full_name"]] = r
+    if errors and not repos:
+        raise errors[0]
+    # har bir muallifdan va bir xil nomli loyihalardan (nusxalar) faqat eng mashhuri
+    best, names = {}, {}
+    for r in sorted(repos.values(), key=lambda r: -r["stargazers_count"]):
+        owner, name = r["owner"]["login"].lower(), r["name"].lower()
+        if owner not in best and name not in names:
+            best[owner] = names[name] = r
+    out = []
+    for r in best.values():
+        desc = clean_text(r.get("description") or "", 400)
+        short = desc if len(desc) <= 110 else desc[:109].rsplit(" ", 1)[0] + "…"
+        title = f"{r['full_name']}: {short}" if short else r["full_name"]
+        stars = r.get("stargazers_count", 0)
+        lang = f" · {r['language']}" if r.get("language") else ""
+        out.append(item(title, r["html_url"], "GitHub", GITHUB_WEIGHT, parse_date(r.get("created_at")),
+                        desc, min(5.0, max(0.0, 2.2 * math.log10(1 + stars) - 2.4)), f"★ {stars}{lang}"))
+        # 50 yulduz ≈ 1.4 ball, 500 ≈ 3.5, 5000+ = 5 (HN'dagi 100 ball ≈ 4 bilan solishtiring)
+    return out
+
+
+def from_arxiv():
+    """Hacker News'da muhokama qilinayotgan arXiv maqolalari (faqat AI toifalari)."""
+    since = int(time.time()) - WEEK
+    url = ("https://hn.algolia.com/api/v1/search?query=arxiv.org&restrictSearchableAttributes=url&tags=story"
+           f"&hitsPerPage=200&numericFilters=created_at_i>{since},points>15")
+    hits = {}
+    for h in json.loads(fetch(url)).get("hits", []):
+        m = ARXIV_ID_RE.search(h.get("url") or "")
+        if m and (m.group(1) not in hits or (h.get("points") or 0) > (hits[m.group(1)].get("points") or 0)):
+            hits[m.group(1)] = h
+    if not hits:
+        return []
+    feed = ET.fromstring(fetch("https://export.arxiv.org/api/query?max_results=200&id_list=" + ",".join(hits)))
+    out = []
+    for e in feed:
+        if e.tag.split("}")[-1] != "entry":
+            continue
+        m = ARXIV_ID_RE.search(_text(e, "id") or "")
+        cats = {c.get("term") for c in e if c.tag.split("}")[-1] == "category"}
+        if not m or m.group(1) not in hits or not cats & ARXIV_AI_CATS:
+            continue
+        h = hits[m.group(1)]
+        pts, com = h.get("points") or 0, h.get("num_comments") or 0
+        out.append(item(_text(e, "title") or h.get("title", ""), f"https://arxiv.org/abs/{m.group(1)}", "arXiv",
+                        ARXIV_WEIGHT, h.get("created_at_i"), _text(e, "summary") or "",
+                        min(6.0, 2.0 * math.log10(1 + pts)) + min(1.0, 0.3 * math.log10(1 + com)),
+                        f"{pts} ball · {com} izoh (HN)", f"https://news.ycombinator.com/item?id={h['objectID']}"))
+    return out
+
+
+MONTH_DATE_RE = re.compile(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? (\d{1,2}), (\d{4})\b")
+
+
+def page_meta(page: str) -> dict:
+    found = {}
+    for tag in META_TAG.findall(page):
+        a = {k.lower(): v for k, v in META_ATTR.findall(tag)}
+        key = (a.get("property") or a.get("name") or "").lower()
+        if key and a.get("content"):
+            found.setdefault(key, html.unescape(a["content"]).strip())
+    return found
+
+
+def from_pages(name, list_url, link_pattern, base, weight):
+    """RSS'siz sayt: ro'yxat sahifasidan havolalar, har bir maqoladan sarlavha, sana va tavsif."""
+    page = fetch(list_url).decode("utf-8", "ignore")
+    site_desc = page_meta(page).get("description", "")  # saytning umumiy tavsifi: maqola izohi emas
+    texts = {}  # havola -> sahifadagi matnlari (sarlavha, qisqa tavsif)
+    for m in re.finditer(r"<a\b[^>]*" + link_pattern + r"[^>]*>(.*?)</a>", page, re.S):
+        parts = [clean_text(x, 400) for x in re.split(r"<[^>]+>", m.group(2))]
+        texts.setdefault(m.group(1), []).extend(p for p in parts if p)
+    # bo'lim havolalari ("Announcements" kabi) qisqa bo'ladi, ularni tashlab yuboramiz
+    links = [l for l, t in texts.items() if max((len(x) for x in t), default=0) >= 25][:PAGE_MAX_ARTICLES]
+
+    def article(link):
+        url = base + link
+        try:
+            art = fetch(url, timeout=15).decode("utf-8", "ignore")
+        except Exception:
+            return None
+        meta = page_meta(art)
+        pub = parse_date(meta.get("article:published_time"))
+        if pub is None:
+            m = re.search(r'"datePublished"\s*:\s*"([^"]+)"', art) or re.search(r'<time[^>]*datetime="([^"]+)"', art)
+            pub = parse_date(m.group(1)) if m else None
+        if pub is None and (m := MONTH_DATE_RE.search(art)):
+            try:
+                pub = int(datetime.strptime(f"{m.group(1)} {m.group(2)} {m.group(3)}", "%b %d %Y")
+                          .replace(tzinfo=timezone.utc).timestamp())
+            except ValueError:
+                pub = None
+        if pub is None:
+            return None  # sanasiz maqolani olmaymiz, aks holda eski maqola "bugungi" bo'lib qoladi
+        title = meta.get("og:title") or meta.get("title") or (texts[link] or [""])[0]
+        extra = [t for t in texts[link] if t != title and len(t) >= 40]
+        desc = max(extra, key=len) if extra else meta.get("og:description") or meta.get("description") or ""
+        if site_desc and desc.startswith(site_desc[:60]):
+            desc = ""
+        return item(title, url, name, weight, pub, desc)
+
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        out = [it for it in ex.map(article, links) if it]
+    # hamma maqolada bir xil tavsif bo'lsa (sayt haqidagi umumiy matn), uni olib tashlaymiz
+    counts = {}
+    for it in out:
+        counts[it["summary"]] = counts.get(it["summary"], 0) + 1
+    for it in out:
+        if it["summary"] and counts[it["summary"]] > 1:
+            it["summary"] = ""
+    return out
+
+
 def collect():
     jobs = [(f"RSS {n}", from_rss, (n, u, w, f)) for n, u, w, f in RSS_SOURCES]
     jobs += [("Hacker News", from_hackernews, ())]
     jobs += [(s, from_reddit, (s, w)) for s, w in REDDIT_SUBS]
-    jobs += [("HF Papers", from_hf_papers, ())]
+    jobs += [("HF Papers", from_hf_papers, ()), ("GitHub", from_github, ()), ("arXiv", from_arxiv, ())]
+    jobs += [(n, from_pages, (n, u, p, b, w)) for n, u, p, b, w in PAGE_SOURCES]
     items, status = [], {}
     with ThreadPoolExecutor(max_workers=12) as ex:
         futures = {ex.submit(fn, *args): label for label, fn, args in jobs}
@@ -350,7 +505,8 @@ def load(con, since):
     out = []
     for r in rows:
         d = dict(zip(keys, r))
-        d["sources"] = json.loads(d["sources"])
+        # eng ishonchli manba birinchi turadi (saytda va Telegram'da shu nom ko'rsatiladi)
+        d["sources"] = sorted(json.loads(d["sources"]), key=lambda s: -SOURCE_WEIGHTS.get(s, 0))
         d["kind"] = kind(d)
         d["score"] = round(d["weight"] + d["pop"] + d["kw"] + 0.8 * (len(d["sources"]) - 1), 2)
         out.append(d)
@@ -378,6 +534,8 @@ def kind(d) -> str:
     title, sources = d["title"], set(d["sources"])
     if "HF Papers" in sources or "arxiv.org" in d["url"]:
         return "research"
+    if "GitHub" in sources:
+        return "release"
     if GUIDE_RE.search(title):
         return "guide"
     if RELEASE_RE.search(title):
@@ -448,6 +606,9 @@ KEEP_NAMES = re.compile(
     r"Show HN|Ask HN|Astra|Agent Mode|Notebook ?LM|AI Studio|Vertex AI|Bedrock|Azure)\b")
 
 
+REPO_NAME = re.compile(r"\b[\w.-]+/[\w.-]+\b")  # GitHub "egasi/loyiha" nomlari
+
+
 def gtranslate(text: str, tl: str = "uz") -> str:
     """Google Translate (bepul, kalitsiz) orqali tarjima. Mahsulot nomlari o'zgarmaydi."""
     if not text:
@@ -458,7 +619,8 @@ def gtranslate(text: str, tl: str = "uz") -> str:
         names.append(m.group(0))
         return f"ZXQ{len(names) - 1}"
 
-    q = urllib.parse.urlencode({"client": "gtx", "sl": "auto", "tl": tl, "dt": "t", "q": KEEP_NAMES.sub(hide, text)})
+    hidden = REPO_NAME.sub(hide, KEEP_NAMES.sub(hide, text))
+    q = urllib.parse.urlencode({"client": "gtx", "sl": "auto", "tl": tl, "dt": "t", "q": hidden})
     res = json.loads(fetch("https://translate.googleapis.com/translate_a/single?" + q, timeout=15))
     out = "".join(seg[0] for seg in res[0] if seg and seg[0]).strip()
     return re.sub(r"ZXQ(\d+)", lambda m: names[int(m.group(1))] if int(m.group(1)) < len(names) else m.group(0), out)
@@ -530,7 +692,8 @@ def write_markdown(daily, weekly):
         block(f"AI/ML: haftalik top {TOP_N} — {year}, {week}-hafta", weekly), encoding="utf-8")
 
 
-PAGE_FIELDS = ("id", "title", "title_uz", "summary", "summary_uz", "url", "sources", "published", "discuss", "kind")
+PAGE_FIELDS = ("id", "title", "title_uz", "summary", "summary_uz", "url", "sources", "published", "discuss", "kind",
+               "pop_label")
 
 
 def build_lists(con, now):
@@ -832,7 +995,8 @@ let translating = false;
 
 async function gtranslate(text) {
   const names = [];
-  const hidden = text.replace(KEEP, m => "ZXQ" + (names.push(m) - 1));
+  const hidden = text.replace(KEEP, m => "ZXQ" + (names.push(m) - 1))
+                     .replace(/\b[\w.-]+\/[\w.-]+\b/g, m => "ZXQ" + (names.push(m) - 1));
   const url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=uz&dt=t&q=" + encodeURIComponent(hidden);
   const res = await (await fetch(url)).json();
   return res[0].map(s => s[0] || "").join("").trim().replace(/ZXQ(\d+)/g, (m, i) => names[+i] ?? m);
@@ -875,7 +1039,8 @@ function renderList() {
       <span class="num">${i + 1}</span>
       <div>
         <a class="title" href="${esc(it.url)}" target="_blank" rel="noopener">${esc(pick(it, "title"))}</a>
-        <div class="meta">${esc(it.sources[0])} · ${ago(it.published)}${it.discuss
+        <div class="meta">${esc(it.sources[0])} · ${ago(it.published)}${it.sources[0] === "GitHub" && it.pop_label
+          ? ` · ${esc(it.pop_label)}` : ""}${it.discuss
           ? ` · <a href="${esc(it.discuss)}" target="_blank" rel="noopener">${t.discuss}</a>` : ""}${sum
           ? ` · <button class="about" data-id="${esc(it.id)}" aria-expanded="${isOpen}">${isOpen ? t.hide : t.about}</button>` : ""}</div>
         ${sum && isOpen ? `<p class="sum">${esc(sum)}</p>` : ""}
