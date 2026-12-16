@@ -52,7 +52,9 @@ SITE_URL = os.environ.get("AI_NEWS_SITE", "")  # Telegram xabaridagi sayt havola
 
 # Telegram kanal (ixtiyoriy). Token bo'lmasa, hech narsa yuborilmaydi.
 TG_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
-TG_CHANNEL = os.environ.get("TELEGRAM_CHANNEL", "")  # masalan: @ai_yangiliklar_uz
+TG_CHANNEL = os.environ.get("TELEGRAM_CHANNEL", "").strip()  # masalan: @ai_yangiliklar_uz
+if TG_CHANNEL and not TG_CHANNEL.startswith(("@", "-")):
+    TG_CHANNEL = "@" + TG_CHANNEL.removeprefix("https://t.me/").removeprefix("t.me/")
 TG_STATE = Path(os.environ.get("AI_NEWS_TG_STATE", DATA_DIR / "telegram.json")).expanduser()
 TG_DAILY_HOUR = 8                    # kunlik top 10: shu soatdan keyingi birinchi ishga tushishda
 TG_WEEKLY_DAY, TG_WEEKLY_HOUR = 6, 20  # haftalik top 10: yakshanba, 20:00 dan keyin
@@ -577,6 +579,11 @@ def tg_message(heading, items) -> str:
     return "\n".join(lines).strip()
 
 
+def gh_warning(msg):
+    """GitHub Actions sahifasida ko'rinadigan ogohlantirish (lokal ishga tushirishda oddiy matn)."""
+    print(f"::warning::{msg}" if os.environ.get("GITHUB_ACTIONS") else f"   ! {msg}")
+
+
 def tg_send(text) -> bool:
     body = json.dumps({"chat_id": TG_CHANNEL, "text": text, "parse_mode": "HTML",
                        "link_preview_options": {"is_disabled": True}}).encode()
@@ -586,10 +593,10 @@ def tg_send(text) -> bool:
         with urllib.request.urlopen(req, timeout=20) as r:
             return json.loads(r.read()).get("ok", False)
     except urllib.error.HTTPError as e:  # tokenni chiqarmaslik uchun faqat Telegram javobini ko'rsatamiz
-        print(f"   ! Telegram: {e.code} {e.read().decode('utf-8', 'ignore')[:200]}")
+        gh_warning(f"Telegram: {e.code} {e.read().decode('utf-8', 'ignore')[:200]}")
         return False
     except Exception as e:
-        print(f"   ! Telegram: {type(e).__name__}")
+        gh_warning(f"Telegram: {type(e).__name__}")
         return False
 
 
@@ -611,6 +618,9 @@ def telegram(daily, weekly, force=False, preview=False):
             print(f"----- {key} -----\n{text}\n")
         return
     if not (TG_TOKEN and TG_CHANNEL):
+        if force or TG_TOKEN or TG_CHANNEL:
+            missing = [n for n, v in (("TELEGRAM_BOT_TOKEN", TG_TOKEN), ("TELEGRAM_CHANNEL", TG_CHANNEL)) if not v]
+            gh_warning(f"Telegram: {', '.join(missing)} topilmadi, xabar yuborilmadi")
         return
     try:
         state = json.loads(TG_STATE.read_text())

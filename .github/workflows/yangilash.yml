@@ -38,8 +38,8 @@ jobs:
       AI_NEWS_SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
       AI_NEWS_TG_STATE: telegram-holat.json
       # Telegram: Settings → Secrets and variables → Actions
-      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}   # Secrets bo'limida
-      TELEGRAM_CHANNEL: ${{ vars.TELEGRAM_CHANNEL }}          # Variables bo'limida, masalan @ai_yangiliklar_uz
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}                     # Secrets bo'limida
+      TELEGRAM_CHANNEL: ${{ vars.TELEGRAM_CHANNEL || secrets.TELEGRAM_CHANNEL }}  # masalan @ai_yangiliklar_uz
     steps:
       - uses: actions/checkout@v7
 
