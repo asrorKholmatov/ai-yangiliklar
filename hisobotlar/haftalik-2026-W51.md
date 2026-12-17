@@ -1,10 +1,10 @@
 # AI/ML: haftalik top 10 — 2026, 51-hafta
 
-1. [GPT-6.3 Astra](https://simonwillison.net/2026/Dec/11/gpt-63-astra/) · *Simon Willison, Hacker News* — 1777 ball · 1009 izoh
+1. [GPT-6.3 Astra](https://simonwillison.net/2026/Dec/11/gpt-63-astra/) · *Simon Willison, Hacker News* — 1778 ball · 1009 izoh
    - GPT-6.3 Astra ( via ) Presumably OpenAI's last flagship model of 2026?
    - GPT-6.3 Astra's 2-point gain over GPT-6.2 Astra costs only ~4k extra output tokens per task.
    - And in the API, we’re increasing the speeds at which we serve both standard and fast modes by 25%, making GPT-6.3 Astra our fastest frontier model to date.
-2. [GPT-6.3 Astra is a beast at video creation and 3D modeling](https://simonwillison.net/2026/Dec/13/astra-is-a-beast/) · *Simon Willison, Hacker News* — 944 ball · 454 izoh
+2. [GPT-6.3 Astra is a beast at video creation and 3D modeling](https://simonwillison.net/2026/Dec/13/astra-is-a-beast/) · *Simon Willison, Hacker News* — 944 ball · 456 izoh
    - It’s only been generally available for about 48 hours, but it’s quickly becoming apparent that one of the most impressive capabilities of OpenAI’s new GPT-6.3 Astra is its talent for 2D and 3D animation and modeling.
    - I used “Ultra” mode for the video, and most of my experiments so far with GPT-6.3 Astra—both in ChatGPT Work and in Codex—have used Ultra mode.
    - This is GPT-6.3 Astra is a beast at video creation and 3D modeling by Simon Willison, posted on 13th December 2026 .
@@ -25,14 +25,14 @@
    - OpenAI missed most of its revenue targets in November, and growth has slowed significantly from the summer and early fall, according to a report in the Wall Street Journal .
    - For example, the WSJ says sales of OpenAI’s enterprise product missed the company’s revenue target by 42%.
    - This follows an earlier WSJ report that OpenAI’s annualized revenue hovered at around $50 billion at the end of November — suggesting that growth had stalled for the past couple months.
-8. [walidboulanouar/freefall: The #1 open-source alternative to OpenAI Skydive. Talk, it clicks. Voice + screen agent for macOS that works…](https://github.com/walidboulanouar/freefall) · *GitHub* — ★ 20837 · Python
+8. [walidboulanouar/freefall: The #1 open-source alternative to OpenAI Skydive. Talk, it clicks. Voice + screen agent for macOS that works…](https://github.com/walidboulanouar/freefall) · *GitHub* — ★ 23249 · Python
    - Freefall is a voice and screen agent for macOS that works with any model: OpenAI, Anthropic, Google Gemini, OpenRouter or a model running on your own machine.
    - It streams your screen and your voice, starts acting while you are still talking, and hands quick judgments to a fast decision model so the big model only plans.
    - Onboarding asks for three permissions, lets you pick a model and paste its key (saved in your login Keychain), tells you plainly what it will send and to whom (see What leaves your computer ), then runs a dry run : Freefall plans steps on your real screen and shows where it would act, and clicks nothing.
-9. [future-agi/omega: Next-generation open-source framework for long-running, self-improving autonomous AI agents and agent teams…](https://github.com/future-agi/omega) · *GitHub* — ★ 1310 · TypeScript
-   - Many agent frameworks are built around a single request and response: you prompt, the agent answers, and the process ends.
-   - Omega is built for that kind of work; Why Omega compares it with other frameworks, including where they lead.
-   - Omega is the next-generation open-source TypeScript framework for long-running, proactive, ever-running agent teams built to achieve goals and self-improve.
+9. [Embodied-SafeWorld: A Comprehensive Benchmark for Human-Centric Safety in Embodied AI](https://huggingface.co/papers/2612.21936) · *HF Papers* — 186 ovoz · maqola
+   - As embodied AI advances toward real-world deployment, evaluating safety requires looking beyond physical constraints and considering the potential harm that robotic behaviors may cause to humans and other stakeholders.
+   - Embodied-SafeWorld introduces a comprehensive benchmark for human-centric safety evaluation in embodied AI.
+   - Evaluations across 23 models from 4 model families reveal widespread safety deficiencies, highlighting the need for more comprehensive safety evaluation in embodied AI.
 10. [OpenPhysics-Bench: Measuring Autonomous AI Research at the Frontier of Physics](https://huggingface.co/papers/2612.18501) · *HF Papers* — 155 ovoz · maqola
    - We introduce OpenPhysics-Bench, featuring 50 verifiable research tasks across seven physics subdomains, including 41 open research problems.
    - Across 1,200 autonomous research runs, AI agents advance beyond established research references on 30 of the 41 open problems, producing new results in quantum information, many-body physics, celestial mechanics, and more.
