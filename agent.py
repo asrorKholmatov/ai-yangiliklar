@@ -451,7 +451,8 @@ CREATE TABLE IF NOT EXISTS news (
 );
 CREATE INDEX IF NOT EXISTS news_url ON news(url_key);
 """
-NEW_COLUMNS = {"title_uz": "TEXT", "summary_uz": "TEXT", "desc_tried": "INTEGER DEFAULT 0"}
+NEW_COLUMNS = {"title_uz": "TEXT", "summary_uz": "TEXT", "desc_tried": "INTEGER DEFAULT 0",
+               "points": "TEXT", "points_uz": "TEXT", "points_tried": "INTEGER DEFAULT 0"}
 
 
 def migrate(con):
@@ -503,7 +504,7 @@ BARE_URL = re.compile(r"\s*(https?://\S+\s*)+")
 
 def load(con, since):
     keys = ("id title url source sources summary published first_seen weight pop pop_label discuss kw notified "
-            "title_uz summary_uz desc_tried").split()
+            "title_uz summary_uz desc_tried points points_uz points_tried").split()
     rows = con.execute(f"SELECT {','.join(keys)} FROM news WHERE published >= ?", (since,)).fetchall()
     out = []
     for r in rows:
@@ -512,6 +513,8 @@ def load(con, since):
         d["sources"] = sorted(json.loads(d["sources"]), key=lambda s: -SOURCE_WEIGHTS.get(s, 0))
         if BARE_URL.fullmatch(d["summary"] or ""):  # izoh o'rniga faqat havola bo'lsa (HN'da uchraydi)
             d["summary"] = d["summary_uz"] = ""
+        d["points"] = json.loads(d["points"] or "[]")
+        d["points_uz"] = json.loads(d["points_uz"] or "[]")
         d["kind"] = kind(d)
         d["score"] = round(d["weight"] + d["pop"] + d["kw"] + 0.8 * (len(d["sources"]) - 1), 2)
         out.append(d)
@@ -575,21 +578,25 @@ META_ATTR = re.compile(r'([\w:-]+)\s*=\s*["\']([^"\']*)["\']')
 NO_DESC_HOSTS = ("news.ycombinator.com", "twitter.com", "x.com", "reddit.com")
 
 
-def page_description(url: str) -> str:
-    """Maqola sahifasidagi qisqa tavsif (og:description / description)."""
+def get_page(url: str, limit: int = 1_500_000) -> str:
+    """Maqola sahifasining HTML matni ("" — sahifa yo'q yoki HTML emas)."""
     if any(h in urllib.parse.urlsplit(url).netloc for h in NO_DESC_HOSTS) or url.lower().endswith(".pdf"):
         return ""
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/html"})
-    with urllib.request.urlopen(req, timeout=10) as r:
+    with urllib.request.urlopen(req, timeout=12) as r:
         if "html" not in (r.headers.get("Content-Type") or ""):
             return ""
-        raw = r.read(300_000)
+        raw = r.read(limit)
     if raw[:2] == b"\x1f\x8b":
         try:
             raw = gzip.decompress(raw)
-        except (OSError, EOFError):  # 300 KB da kesilgan bo'lishi mumkin
+        except (OSError, EOFError):  # chegarada kesilgan bo'lishi mumkin
             return ""
-    page = raw.decode("utf-8", "ignore")
+    return raw.decode("utf-8", "ignore")
+
+
+def page_description(page: str, limit: int = 280) -> str:
+    """Sahifadagi qisqa tavsif (og:description / description)."""
     found = {}
     for tag in META_TAG.findall(page):
         a = {k.lower(): v for k, v in META_ATTR.findall(tag)}
@@ -597,10 +604,87 @@ def page_description(url: str) -> str:
         if key in ("og:description", "description", "twitter:description") and a.get("content"):
             found.setdefault(key, a["content"])
     for key in ("og:description", "description", "twitter:description"):
-        desc = clean_text(found.get(key))
+        desc = clean_text(found.get(key), limit)
         if len(desc) >= 40:  # juda qisqa tavsiflar foydasiz
             return desc
     return ""
+
+
+# ---- qisqa xulosa: maqoladagi eng muhim 3 ta gap (AI'siz, so'zlar chastotasi bo'yicha)
+
+NOISE_RE = re.compile(r"<(script|style|noscript|svg|nav|header|footer|aside|form|figure)\b.*?</\1>", re.I | re.S)
+ARTICLE_RE = re.compile(r"<(article|main)\b.*?</\1>", re.I | re.S)
+PARA_RE = re.compile(r"<(p|li)\b[^>]*>(.*?)</\1>", re.I | re.S)
+SENT_SPLIT = re.compile(r"(?<=[.!?])[\"”’)]?\s+(?=[A-Z0-9\"“(])")
+JUNK_RE = re.compile(
+    r"cookie|subscribe|newsletter|sign up|sign in|log in|all rights reserved|©|click here|javascript|"
+    r"privacy|terms of (service|use)|follow us|share this|read more|related (articles|posts)|advertis|"
+    r"this (post|article) (was|is) (originally|first)|we('| a)re hiring|contact us|press inquiries|"
+    r"arxivlabs|you can also|let us know|leave a comment|sponsor|link post|co-?host|podcast|"
+    r"listen (on|to)|episode|transcript", re.I)
+NEW_WINDOW = re.compile(r"[\s\u2060]*\(opens in a new (window|tab)\)", re.I)
+WORD_RE = re.compile(r"[a-z][a-z0-9'-]+")
+STOP = set("""a about above after again against all also am an and any are as at be because been before being
+below between both but by can could did do does doing down during each even few for from further get gets got had
+has have having he her here hers him his how however i if in into is it its itself just let like made make makes
+many may me might more most much must my new no nor not now of off on once one only or other our ours out over own
+per same she should since so some still such than that the their them then there these they this those through
+to too two under until up upon us use used uses using very via was way we were what when where which while who whom
+why will with within without would yet you your""".split())
+PAPER_HOSTS = ("arxiv.org",)
+POINTS_N = 3
+
+
+def _sentences(text: str) -> list[str]:
+    return [s.strip() for s in SENT_SPLIT.split(text) if s.strip()]
+
+
+def _good(s: str) -> bool:
+    words = WORD_RE.findall(s.lower())
+    return (50 <= len(s) <= 320 and s[-1] in ".!?\"”" and len(words) >= 8 and s[0].isupper()
+            and not JUNK_RE.search(s) and not re.search(r"https?://|\{|\}|\|", s))
+
+
+def key_points(page: str, title: str, url: str) -> list[str]:
+    """Maqoladan eng ko'p muhim so'z uchragan 3 ta gapni (asl tartibida) tanlaydi."""
+    if any(h in url for h in PAPER_HOSTS):  # ilmiy maqola: annotatsiyadan olamiz
+        cand = _sentences(page_description(page, 3000))
+    else:
+        body = NOISE_RE.sub(" ", page)
+        blocks = ARTICLE_RE.findall(body)
+        if blocks:
+            body = max((m for m in ARTICLE_RE.finditer(body)), key=lambda m: len(m.group(0))).group(0)
+        paras = [NEW_WINDOW.sub("", clean_text(m.group(2), 5000)) for m in PARA_RE.finditer(body)]
+        cand = [s for p in paras[:60] if len(p) >= 60 for s in _sentences(p)]
+        if len([s for s in cand if _good(s)]) < POINTS_N:
+            cand = _sentences(page_description(page, 3000)) + cand
+    # GitHub README'ning boshida loyiha tavsifi, keyin esa o'rnatish yo'riqnomasi bo'ladi
+    cand = [s for s in dict.fromkeys(cand) if _good(s)][:8 if "github.com" in url else 40]
+    if not cand:
+        return []
+    toks = [set(w for w in WORD_RE.findall(s.lower()) if w not in STOP and len(w) > 2) for s in cand]
+    freq = {}
+    for t in toks:
+        for w in t:
+            freq[w] = freq.get(w, 0) + 1
+    top = max(freq.values()) if freq else 1
+    title_w = {w for w in WORD_RE.findall(title.lower()) if w not in STOP and len(w) > 2}
+    scored = []
+    for i, (s, t) in enumerate(zip(cand, toks)):
+        if not t:
+            continue
+        score = sum(freq[w] for w in t) / top / len(t) ** 0.6
+        score += 0.6 * len(t & title_w) / (len(title_w) or 1)
+        score += 0.4 if i == 0 else 0.2 if i < 4 else 0
+        scored.append((score, i, s, t))
+    chosen = []
+    for score, i, s, t in sorted(scored, reverse=True):
+        # bir xil gaplarni takrorlamaymiz
+        if all(len(t & c[3]) / len(t | c[3]) < 0.5 for c in chosen):
+            chosen.append((score, i, s, t))
+        if len(chosen) == POINTS_N:
+            break
+    return [c[2] for c in sorted(chosen, key=lambda c: c[1])]
 
 
 # Tarjima qilinmasligi kerak bo'lgan nomlar (aks holda "Gemini" -> "Egizaklar" bo'lib qoladi)
@@ -632,33 +716,41 @@ def gtranslate(text: str, tl: str = "uz") -> str:
 
 
 def enrich(con, items):
-    """Ko'rsatiladigan yangiliklarga izoh topadi va o'zbekchaga tarjima qiladi."""
-    need_desc = [it for it in items if not it["summary"] and not it["desc_tried"]]
+    """Ko'rsatiladigan yangiliklarga izoh va qisqa xulosa topadi, o'zbekchaga tarjima qiladi."""
+    need = [it for it in items if not it["points_tried"] or (not it["summary"] and not it["desc_tried"])]
 
-    def describe(it):
+    def read(it):
         try:
-            return it, page_description(it["url"])
+            page = get_page(it["url"])
+            return it, page_description(page), key_points(page, it["title"], it["url"])
         except Exception:
-            return it, ""
+            return it, "", []
 
     with ThreadPoolExecutor(max_workers=12) as ex:
-        for it, desc in ex.map(describe, need_desc):
-            con.execute("UPDATE news SET summary=?, summary_uz=NULL, desc_tried=1 WHERE id=?", (desc, it["id"]))
+        for it, desc, points in ex.map(read, need):
+            if not it["summary"] and desc:
+                con.execute("UPDATE news SET summary=?, summary_uz=NULL WHERE id=?", (desc, it["id"]))
+            con.execute("UPDATE news SET points=?, points_uz=NULL, desc_tried=1, points_tried=1 WHERE id=?",
+                        (json.dumps(points, ensure_ascii=False) if points else None, it["id"]))
     con.commit()
 
     rows = {r[0]: r[1:] for r in con.execute(
-        f"SELECT id, title, summary, title_uz, summary_uz FROM news WHERE id IN ({','.join('?' * len(items))})",
-        [it["id"] for it in items])}
+        f"SELECT id, title, summary, title_uz, summary_uz, points, points_uz FROM news "
+        f"WHERE id IN ({','.join('?' * len(items))})", [it["id"] for it in items])}
     jobs = []
-    for rid, (title, summary, title_uz, summary_uz) in rows.items():
+    for rid, (title, summary, title_uz, summary_uz, points, points_uz) in rows.items():
         if not title_uz:
             jobs.append((rid, "title_uz", title))
         if summary and not summary_uz:
             jobs.append((rid, "summary_uz", summary))
+        if points and not points_uz:
+            jobs.append((rid, "points_uz", json.loads(points)))
 
     def tr(job):
         rid, col, text = job
         try:
+            if isinstance(text, list):  # xulosa gaplari: har birini alohida tarjima qilamiz
+                return rid, col, json.dumps([gtranslate(t) for t in text], ensure_ascii=False)
             return rid, col, gtranslate(text)
         except Exception:
             return rid, col, None  # keyingi safar yana urinib ko'riladi
@@ -686,8 +778,8 @@ def write_markdown(daily, weekly):
         for i, it in enumerate(items, 1):
             extra = f" — {it['pop_label']}" if it["pop_label"] else ""
             lines.append(f"{i}. [{it['title']}]({it['url']}) · *{', '.join(it['sources'])}*{extra}")
-            if it["summary"]:
-                lines.append(f"   > {it['summary']}")
+            for p in it["points"] or ([it["summary"]] if it["summary"] else []):
+                lines.append(f"   - {p}")
         return "\n".join(lines) + "\n"
 
     (REPORTS_DIR / f"kunlik-{now:%Y-%m-%d}.md").write_text(
@@ -697,7 +789,7 @@ def write_markdown(daily, weekly):
         block(f"AI/ML: haftalik top {TOP_N} — {year}, {week}-hafta", weekly), encoding="utf-8")
 
 
-PAGE_FIELDS = ("id", "title", "title_uz", "summary", "summary_uz", "url", "sources", "published", "first_seen",
+PAGE_FIELDS = ("id", "title", "title_uz", "summary", "summary_uz", "points", "points_uz", "url", "sources", "published", "first_seen",
                "discuss", "kind", "pop_label")
 
 
@@ -946,8 +1038,8 @@ __OG__
   .kinds button[aria-pressed="true"] { background: var(--on); border-color: var(--on); color: var(--on-ink); }
 
   ol { list-style: none; margin: 0; padding: 0; }
-  li { display: flex; gap: 14px; padding: 16px 0; border-bottom: 1px solid var(--line-2); }
-  li > div { min-width: 0; }
+  #list > li { display: flex; gap: 14px; padding: 16px 0; border-bottom: 1px solid var(--line-2); }
+  #list > li > div { min-width: 0; }
   .num { flex: 0 0 22px; text-align: right; color: var(--faint); font-weight: 600; font-variant-numeric: tabular-nums; }
   .title { color: var(--ink); font-weight: 600; text-decoration: none; line-height: 1.4; }
   .title:hover { color: var(--accent); }
@@ -961,8 +1053,14 @@ __OG__
   .link:hover { text-decoration: underline; }
   .link.plain { color: var(--muted); }
   .link.plain:hover { color: var(--accent); }
-  .sum { margin: 8px 0 0; padding: 10px 12px; background: var(--sum-bg); border-radius: 8px;
+  .pts { margin: 8px 0 0; padding: 10px 12px 10px 28px; background: var(--sum-bg); border-radius: 8px;
          font-size: 14.5px; line-height: 1.55; color: var(--soft); }
+  .pts li + li { margin-top: 4px; }
+  .pts.one { list-style: none; padding-left: 12px; }
+  li.read .pts { opacity: .7; }
+  .sumbtn { width: 32px; padding: 0; }
+  .sumbtn svg { width: 16px; height: 16px; }
+  .sumbtn[aria-pressed="true"] { color: var(--ink); border-color: var(--hover-border); }
   .empty { color: var(--muted); padding: 40px 0; text-align: center; }
 
   footer { margin-top: 32px; font-size: 13px; color: var(--muted); display: flex; gap: 16px; flex-wrap: wrap; }
@@ -988,6 +1086,7 @@ __OG__
     </div>
     <div class="actions">
       <a class="btn tg" id="tg" target="_blank" rel="noopener" hidden>Telegram</a>
+      <button class="btn sumbtn" id="sumbtn" type="button"></button>
       <button class="btn theme" id="theme" type="button"></button>
       <div class="lang" role="group" aria-label="Language">
         <button data-lang="en">EN</button>
@@ -1019,7 +1118,7 @@ const DATA = __DATA__;
 const T = {
   en: {
     title: "AI/ML News", daily: "Today", weekly: "This week", recent: "All",
-    updated: "Updated", about: "What's it about?", hide: "Hide", discuss: "discussion",
+    updated: "Updated", sumOn: "Show summaries", sumOff: "Hide summaries", discuss: "discussion",
     share: "Share", copied: "Link copied", isNew: "NEW",
     empty: "No news yet.", emptyKind: "Nothing in this category yet.",
     archive: "Archive", translated: "", translating: "",
@@ -1031,7 +1130,7 @@ const T = {
   },
   uz: {
     title: "AI/ML yangiliklar", daily: "Bugun", weekly: "Shu hafta", recent: "Barchasi",
-    updated: "Yangilandi", about: "Nima haqida?", hide: "Yopish", discuss: "muhokama",
+    updated: "Yangilandi", sumOn: "Xulosalarni ko'rsatish", sumOff: "Xulosalarni yashirish", discuss: "muhokama",
     share: "Ulashish", copied: "Havola nusxalandi", isNew: "YANGI",
     empty: "Hozircha yangilik yo'q.", emptyKind: "Bu turda hozircha yangilik yo'q.",
     archive: "Arxiv", translated: "Google Translate orqali tarjima qilingan",
@@ -1062,7 +1161,7 @@ function detectLang() {
 }
 let lang = detectLang();
 let tab = "daily", kind = "all";
-const open = new Set();
+let showSum = store.get("sum", true);  // har bir yangilik ostidagi qisqa xulosa
 const list = document.getElementById("list");
 
 // "Yangi" belgisi: oldingi tashrifdan keyin topilgan yangiliklar. Birinchi tashrifda belgi yo'q.
@@ -1090,6 +1189,14 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 const pick = (it, f) => (lang === "uz" && (it[f + "_uz"] || cache[it[f]])) || it[f];
+// Qisqa xulosa: maqolaning asosiy gaplari, ular bo'lmasa — qisqa tavsif
+function points(it) {
+  const en = it.points || [];
+  if (!en.length) { const s = pick(it, "summary"); return s ? [s] : []; }
+  if (lang !== "uz") return en;
+  const uz = it.points_uz || [];
+  return en.map((p, i) => uz[i] || cache[p] || p);
+}
 
 // --- Brauzerda tarjima: server tarjima qila olmagan matnlar uchun (Google Translate) ---
 const KEEP = /\b(Gemini|Gemma|Claude(?: Code)?|ChatGPT|Codex|OpenAI|Anthropic|DeepMind|Llama|Mistral|Qwen|DeepSeek|Grok|Copilot|Cursor|Sora|Veo|Imagen|Midjourney|Perplexity|Phi|Whisper|Stable Diffusion|Hugging Face|NVIDIA|Siri|Alexa|Apple Intelligence|Thinking Machines|Transformers|PyTorch|TensorFlow|JAX|Hacker News|Show HN|Ask HN|Astra|Agent Mode|Notebook ?LM|AI Studio|Vertex AI|Bedrock|Azure)\b/g;
@@ -1110,6 +1217,7 @@ async function translateMissing() {
   for (const it of Object.values(DATA.items)) {
     if (!it.title_uz && !cache[it.title]) todo.add(it.title);
     if (it.summary && !it.summary_uz && !cache[it.summary]) todo.add(it.summary);
+    if (!(it.points_uz || []).length) for (const p of it.points || []) if (!cache[p]) todo.add(p);
   }
   if (!todo.size) return;
   translating = true; render();
@@ -1126,7 +1234,7 @@ async function translateMissing() {
     }
   };
   await Promise.all(Array.from({length: 3}, worker));
-  const keep = new Set(Object.values(DATA.items).flatMap(it => [it.title, it.summary]));
+  const keep = new Set(Object.values(DATA.items).flatMap(it => [it.title, it.summary, ...(it.points || [])]));
   cache = Object.fromEntries(Object.entries(cache).filter(([k]) => keep.has(k)));  // eski tarjimalarni tozalaymiz
   store.set("tr_uz", cache);
   translating = false; render();
@@ -1136,26 +1244,25 @@ function renderList() {
   const t = T[lang], items = DATA.lists[tab][kind].map(id => DATA.items[id]);
   if (!items.length) { list.innerHTML = `<p class="empty">${kind === "all" ? t.empty : t.emptyKind}</p>`; return; }
   list.innerHTML = items.map((it, i) => {
-    const sum = pick(it, "summary"), isOpen = open.has(it.id);
+    const pts = showSum ? points(it) : [];
     const stars = it.sources[0] === "GitHub" && it.pop_label ? ` · ${esc(it.pop_label)}` : "";
     const discuss = it.discuss ? ` · <a href="${esc(it.discuss)}" target="_blank" rel="noopener">${t.discuss}</a>` : "";
-    const about = sum
-      ? ` · <button class="link" data-act="about" data-id="${esc(it.id)}" aria-expanded="${isOpen}">${isOpen ? t.hide : t.about}</button>` : "";
     return `
     <li class="${read.has(it.id) ? "read" : ""}">
       <span class="num">${i + 1}</span>
       <div>
         ${isNew(it) && !read.has(it.id) ? `<span class="new">${t.isNew}</span>` : ""}<a class="title" data-id="${esc(it.id)}"
           href="${esc(it.url)}" target="_blank" rel="noopener">${esc(pick(it, "title"))}</a>
-        <div class="meta">${esc(it.sources[0])} · ${ago(it.published)}${stars}${discuss}${about}
+        <div class="meta">${esc(it.sources[0])} · ${ago(it.published)}${stars}${discuss}
           · <button class="link plain" data-act="share" data-id="${esc(it.id)}">${t.share}</button></div>
-        ${sum && isOpen ? `<p class="sum">${esc(sum)}</p>` : ""}
+        ${pts.length ? `<ul class="pts${pts.length === 1 ? " one" : ""}">${pts.map(p => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
       </div>
     </li>`;
   }).join("");
 }
 
 const ICONS = {
+  lines: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
   moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
   sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
 };
@@ -1171,6 +1278,10 @@ function render() {
   const th = document.getElementById("theme");
   th.innerHTML = isDark() ? ICONS.sun : ICONS.moon;
   th.title = th.ariaLabel = isDark() ? t.light : t.dark;
+  const sb = document.getElementById("sumbtn");
+  sb.innerHTML = ICONS.lines;
+  sb.setAttribute("aria-pressed", showSum);
+  sb.title = sb.ariaLabel = showSum ? t.sumOff : t.sumOn;
   document.querySelectorAll(".tabs button").forEach(b => {
     b.textContent = t[b.dataset.tab];
     b.setAttribute("aria-selected", b.dataset.tab === tab);
@@ -1222,6 +1333,7 @@ document.getElementById("theme").onclick = () => {
   try { localStorage.setItem("theme", isDark() ? "dark" : "light"); } catch {}
   render();
 };
+document.getElementById("sumbtn").onclick = () => { showSum = !showSum; store.set("sum", showSum); render(); };
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
 document.querySelectorAll(".kinds button").forEach(b => b.onclick = () => { kind = b.dataset.kind; render(); });
 if (DATA.telegram) {
@@ -1239,9 +1351,7 @@ list.addEventListener("click", e => {
   const b = e.target.closest("[data-act]");
   if (!b) return;
   const it = DATA.items[b.dataset.id];
-  if (b.dataset.act === "share") { share(it); return; }
-  open.has(it.id) ? open.delete(it.id) : open.add(it.id);
-  renderList();
+  if (b.dataset.act === "share") share(it);
 });
 render();
 if (lang === "uz") translateMissing();
