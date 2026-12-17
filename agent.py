@@ -749,16 +749,19 @@ def enrich(con, items):
     def tr(job):
         rid, col, text = job
         try:
-            if isinstance(text, list):  # xulosa gaplari: har birini alohida tarjima qilamiz
-                return rid, col, json.dumps([gtranslate(t) for t in text], ensure_ascii=False)
+            if isinstance(text, list):  # xulosa gaplari: bitta so'rovda, har biri alohida qatorda
+                out = [t.strip() for t in gtranslate("\n".join(text)).split("\n") if t.strip()]
+                if len(out) != len(text):
+                    out = [gtranslate(t) for t in text]
+                return rid, col, json.dumps(out, ensure_ascii=False)
             return rid, col, gtranslate(text)
         except Exception:
             return rid, col, None  # keyingi safar yana urinib ko'riladi
 
     done = 0
-    if jobs and tr(jobs[0])[2] is None:  # Google bu serverni bloklagan (masalan, GitHub Actions)
+    if jobs and all(tr(j)[2] is None for j in jobs[:3]):  # Google bu serverni bloklagan (masalan, GitHub Actions)
         return 0, len(jobs)
-    with ThreadPoolExecutor(max_workers=6) as ex:
+    with ThreadPoolExecutor(max_workers=4) as ex:
         for rid, col, text in ex.map(tr, jobs):
             if text:
                 con.execute(f"UPDATE news SET {col}=? WHERE id=?", (text, rid))
@@ -1217,7 +1220,8 @@ async function translateMissing() {
   for (const it of Object.values(DATA.items)) {
     if (!it.title_uz && !cache[it.title]) todo.add(it.title);
     if (it.summary && !it.summary_uz && !cache[it.summary]) todo.add(it.summary);
-    if (!(it.points_uz || []).length) for (const p of it.points || []) if (!cache[p]) todo.add(p);
+    const pts = it.points || [];
+    if (pts.length && !(it.points_uz || []).length && pts.some(p => !cache[p])) todo.add(pts);  // bitta so'rovda
   }
   if (!todo.size) return;
   translating = true; render();
@@ -1228,7 +1232,14 @@ async function translateMissing() {
     while (queue.length) {
       const text = queue.shift();
       for (let attempt = 0; attempt < 3; attempt++) {  // Google cheklasa, biroz kutib qayta urinamiz
-        try { cache[text] = await gtranslate(text); break; } catch { await sleep(800 * (attempt + 1)); }
+        try {
+          if (Array.isArray(text)) {
+            const out = (await gtranslate(text.join("\n"))).split("\n").map(s => s.trim()).filter(Boolean);
+            if (out.length === text.length) text.forEach((p, i) => cache[p] = out[i]);
+            else for (const p of text) cache[p] = await gtranslate(p);
+          } else cache[text] = await gtranslate(text);
+          break;
+        } catch { await sleep(800 * (attempt + 1)); }
       }
       if (++n % 10 === 0) renderList();  // tarjima qilinganlarini darhol ko'rsatamiz
     }
