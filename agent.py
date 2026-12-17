@@ -746,6 +746,8 @@ def enrich(con, items):
         if points and not points_uz:
             jobs.append((rid, "points_uz", json.loads(points)))
 
+    errors = []
+
     def tr(job):
         rid, col, text = job
         try:
@@ -755,11 +757,13 @@ def enrich(con, items):
                     out = [gtranslate(t) for t in text]
                 return rid, col, json.dumps(out, ensure_ascii=False)
             return rid, col, gtranslate(text)
-        except Exception:
+        except Exception as e:
+            errors.append(f"{type(e).__name__}: {e}"[:120])
             return rid, col, None  # keyingi safar yana urinib ko'riladi
 
     done = 0
     if jobs and all(tr(j)[2] is None for j in jobs[:3]):  # Google bu serverni bloklagan (masalan, GitHub Actions)
+        gh_warning(f"Tarjima ishlamadi (0/{len(jobs)}): {errors[0]}")
         return 0, len(jobs)
     with ThreadPoolExecutor(max_workers=4) as ex:
         for rid, col, text in ex.map(tr, jobs):
