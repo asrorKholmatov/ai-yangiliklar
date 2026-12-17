@@ -1,21 +1,39 @@
 # AI/ML: haftalik top 10 — 2026, 51-hafta
 
 1. [GPT-6.3 Astra](https://simonwillison.net/2026/Dec/11/gpt-63-astra/) · *Simon Willison, Hacker News* — 1777 ball · 1009 izoh
-   > GPT-6.3 Astra Presumably OpenAI's last flagship model of 2026? It looks like it's a really good one. OpenAI's self-reported benchmarks are strong: On Terminal-Bench 4.1, GPT‑6.3 Astra scores higher than both Gemini 4 Neon and Claude Fable 5.2, at one-tenth of Fable’s cost per…
+   - GPT-6.3 Astra ( via ) Presumably OpenAI's last flagship model of 2026?
+   - GPT-6.3 Astra's 2-point gain over GPT-6.2 Astra costs only ~4k extra output tokens per task.
+   - And in the API, we’re increasing the speeds at which we serve both standard and fast modes by 25%, making GPT-6.3 Astra our fastest frontier model to date.
 2. [GPT-6.3 Astra is a beast at video creation and 3D modeling](https://simonwillison.net/2026/Dec/13/astra-is-a-beast/) · *Simon Willison, Hacker News* — 944 ball · 454 izoh
-   > It's only been generally available for about 48 hours, but it's quickly becoming apparent that one of the most impressive capabilities of OpenAI's new GPT-6.3 Astra is its talent for 2D and 3D animation and modeling. I'll share some of my own experiments and dig into how it…
+   - It’s only been generally available for about 48 hours, but it’s quickly becoming apparent that one of the most impressive capabilities of OpenAI’s new GPT-6.3 Astra is its talent for 2D and 3D animation and modeling.
+   - I used “Ultra” mode for the video, and most of my experiments so far with GPT-6.3 Astra—both in ChatGPT Work and in Codex—have used Ultra mode.
+   - This is GPT-6.3 Astra is a beast at video creation and 3D modeling by Simon Willison, posted on 13th December 2026 .
 3. [Updating the alignment and AI R&D risk assessments from our August Risk Report](https://www.anthropic.com/news/risk-report-updates) · *Anthropic, Hacker News* — 127 ball · 112 izoh
-   > We’re publishing two updates to our August 2026 Risk Report, on catastrophic risk from misalignment and from automated AI research and development.
+   - In August 2026, we published our most recent Risk Report , a regular assessment of the level of catastrophic risk our AI systems pose and what we’re doing to reduce it.
+   - Today, we’re publishing two updates to that report to reflect how our newest internal models have changed our assessment of catastrophic risk from both misalignment and automated AI research and development (AI R&D).
+   - Rather, our current best model (referred to as “Model 7” in our updates) is substantially more capable than the models covered by our August Risk Report, which makes it inherently harder than before to be confident in our assessments.
 4. [Disrupting Claude's use in a deceptive recruitment operation for Russia's war](https://www.anthropic.com/news/disrupting-deceptive-recruitment-russia) · *Anthropic, Hacker News* — 48 ball · 9 izoh
-   > Our report details how Claude was used in an operation to deceptively recruit foreign nationals for Russia’s war against Ukraine, and how we responded.
+   - In 2026, Anthropic, OpenAI, and Meta each detected and disrupted activity on our respective services that was part of an effort to deceptively recruit foreign nationals to support Russia’s war against Ukraine.
+   - The report below focuses on how Claude was used in the operation, and includes a section contributed by Meta about how the actors used its platforms and how Meta responded.
+   - The operation was run by a team of at least 52 people who worked for a software company registered in Moscow, which our investigation found was serving as a front for the recruitment activity.
 5. [US govt and frontier AI labs plotting to kill off open-weight AI models?](https://twitter.com/franzbruckhoff/status/2130839147124519241) · *Hacker News* — 987 ball · 510 izoh
 6. [Dynamic Weird Machine Programming](https://openai.com/index/dynamic-weird-machine-programming) · *OpenAI, Hacker News* — 57 ball · 35 izoh
-   > OpenAI used GPT-6 Cyber and dynamic weird machine programming to assess an NGINX HTTP/2 vulnerability. Some flaws may be more reliably exploitable than previously thought.
+   - Driving a live heap corruption exploit with a reasoning model.
+   - We describe a new exploitation technique, dynamic weird machine programming , in which a model can dynamically customize its payload and exploit techniques for the current live target, for example, by taking different actions based on disclosed heap memory contents.
+   - With dynamic weird machine programming, we demonstrate that an attacker no longer has to create a single exploit that works for every configuration.
 7. [OpenAI reportedly sees major revenue slowdown](https://techcrunch.com/2026/12/12/openai-reportedly-sees-major-revenue-slowdown/) · *TechCrunch, Hacker News* — 216 ball · 178 izoh
-   > OpenAI reportedly missed most of its revenue targets in November.
-8. [walidboulanouar/freefall: The #1 open-source alternative to OpenAI Skydive. Talk, it clicks. Voice + screen agent for macOS that works…](https://github.com/walidboulanouar/freefall) · *GitHub* — ★ 20605 · Python
-   > The #1 open-source alternative to OpenAI Skydive. Talk, it clicks. Voice + screen agent for macOS that works with any model.
+   - OpenAI missed most of its revenue targets in November, and growth has slowed significantly from the summer and early fall, according to a report in the Wall Street Journal .
+   - For example, the WSJ says sales of OpenAI’s enterprise product missed the company’s revenue target by 42%.
+   - This follows an earlier WSJ report that OpenAI’s annualized revenue hovered at around $50 billion at the end of November — suggesting that growth had stalled for the past couple months.
+8. [walidboulanouar/freefall: The #1 open-source alternative to OpenAI Skydive. Talk, it clicks. Voice + screen agent for macOS that works…](https://github.com/walidboulanouar/freefall) · *GitHub* — ★ 20759 · Python
+   - Freefall is a voice and screen agent for macOS that works with any model: OpenAI, Anthropic, Google Gemini, OpenRouter or a model running on your own machine.
+   - It streams your screen and your voice, starts acting while you are still talking, and hands quick judgments to a fast decision model so the big model only plans.
+   - Onboarding asks for three permissions, lets you pick a model and paste its key (saved in your login Keychain), tells you plainly what it will send and to whom (see What leaves your computer ), then runs a dry run : Freefall plans steps on your real screen and shows where it would act, and clicks nothing.
 9. [future-agi/omega: Next-generation open-source framework for long-running, self-improving autonomous AI agents and agent teams…](https://github.com/future-agi/omega) · *GitHub* — ★ 1310 · TypeScript
-   > Next-generation open-source framework for long-running, self-improving autonomous AI agents and agent teams (Apache-2.0)
+   - Many agent frameworks are built around a single request and response: you prompt, the agent answers, and the process ends.
+   - Omega is built for that kind of work; Why Omega compares it with other frameworks, including where they lead.
+   - Omega is the next-generation open-source TypeScript framework for long-running, proactive, ever-running agent teams built to achieve goals and self-improve.
 10. [OpenPhysics-Bench: Measuring Autonomous AI Research at the Frontier of Physics](https://huggingface.co/papers/2612.18501) · *HF Papers* — 155 ovoz · maqola
-   > Can autonomous AI agents make verifiable advances on open problems in physics? Answering this question requires measuring scientific progress when the optimal solution is unknown. We introduce OpenPhysics-Bench, a benchmark of 50 research tasks across seven subdomains of…
+   - We introduce OpenPhysics-Bench, featuring 50 verifiable research tasks across seven physics subdomains, including 41 open research problems.
+   - Across 1,200 autonomous research runs, AI agents advance beyond established research references on 30 of the 41 open problems, producing new results in quantum information, many-body physics, celestial mechanics, and more.
+   - Our benchmark combines programmatic verification, physicist review, and adversarial testing to measure real scientific progress.
