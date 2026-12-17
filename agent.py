@@ -698,6 +698,35 @@ KEEP_NAMES = re.compile(
 REPO_NAME = re.compile(r"\b[\w.-]+/[\w.-]+\b")  # GitHub "egasi/loyiha" nomlari
 
 
+# Bir nechta bepul Google manzili: biri "429 Too Many Requests" bersa (GitHub serverlarida bo'ladi), keyingisi
+GT_ENDPOINTS = [
+    ("https://translate.googleapis.com/translate_a/single", {"client": "gtx", "dt": "t"}),
+    ("https://clients5.google.com/translate_a/t", {"client": "dict-chrome-ex"}),
+    ("https://translate.google.com/translate_a/single", {"client": "gtx", "dt": "t"}),
+]
+_gt_blocked: set[str] = set()
+
+
+def _gt_request(text: str, tl: str) -> str:
+    last = None
+    for url, params in GT_ENDPOINTS:
+        if url in _gt_blocked:
+            continue
+        q = urllib.parse.urlencode({**params, "sl": "auto", "tl": tl, "q": text})
+        try:
+            res = json.loads(fetch(f"{url}?{q}", timeout=15))
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code in (403, 429):
+                _gt_blocked.add(url)
+            continue
+        if "/single" in url:
+            return "".join(seg[0] for seg in res[0] if seg and seg[0]).strip()
+        first = res[0]  # [["tarjima", "en"]] yoki ["tarjima"]
+        return (first[0] if isinstance(first, list) else first).strip()
+    raise last or RuntimeError("barcha tarjima manzillari bloklangan")
+
+
 def gtranslate(text: str, tl: str = "uz") -> str:
     """Google Translate (bepul, kalitsiz) orqali tarjima. Mahsulot nomlari o'zgarmaydi."""
     if not text:
@@ -709,9 +738,7 @@ def gtranslate(text: str, tl: str = "uz") -> str:
         return f"ZXQ{len(names) - 1}"
 
     hidden = REPO_NAME.sub(hide, KEEP_NAMES.sub(hide, text))
-    q = urllib.parse.urlencode({"client": "gtx", "sl": "auto", "tl": tl, "dt": "t", "q": hidden})
-    res = json.loads(fetch("https://translate.googleapis.com/translate_a/single?" + q, timeout=15))
-    out = "".join(seg[0] for seg in res[0] if seg and seg[0]).strip()
+    out = _gt_request(hidden, tl)
     return re.sub(r"ZXQ(\d+)", lambda m: names[int(m.group(1))] if int(m.group(1)) < len(names) else m.group(0), out)
 
 
