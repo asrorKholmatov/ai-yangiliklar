@@ -25,7 +25,7 @@
    - OpenAI missed most of its revenue targets in November, and growth has slowed significantly from the summer and early fall, according to a report in the Wall Street Journal .
    - For example, the WSJ says sales of OpenAI’s enterprise product missed the company’s revenue target by 42%.
    - This follows an earlier WSJ report that OpenAI’s annualized revenue hovered at around $50 billion at the end of November — suggesting that growth had stalled for the past couple months.
-8. [walidboulanouar/freefall: The #1 open-source alternative to OpenAI Skydive. Talk, it clicks. Voice + screen agent for macOS that works…](https://github.com/walidboulanouar/freefall) · *GitHub* — ★ 20820 · Python
+8. [walidboulanouar/freefall: The #1 open-source alternative to OpenAI Skydive. Talk, it clicks. Voice + screen agent for macOS that works…](https://github.com/walidboulanouar/freefall) · *GitHub* — ★ 20837 · Python
    - Freefall is a voice and screen agent for macOS that works with any model: OpenAI, Anthropic, Google Gemini, OpenRouter or a model running on your own machine.
    - It streams your screen and your voice, starts acting while you are still talking, and hands quick judgments to a fast decision model so the big model only plans.
    - Onboarding asks for three permissions, lets you pick a model and paste its key (saved in your login Keychain), tells you plainly what it will send and to whom (see What leaves your computer ), then runs a dry run : Freefall plans steps on your real screen and shows where it would act, and clicks nothing.
