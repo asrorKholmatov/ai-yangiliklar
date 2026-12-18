@@ -12,7 +12,7 @@
    - In August 2026, we published our most recent Risk Report , a regular assessment of the level of catastrophic risk our AI systems pose and what we’re doing to reduce it.
    - Today, we’re publishing two updates to that report to reflect how our newest internal models have changed our assessment of catastrophic risk from both misalignment and automated AI research and development (AI R&D).
    - Rather, our current best model (referred to as “Model 7” in our updates) is substantially more capable than the models covered by our August Risk Report, which makes it inherently harder than before to be confident in our assessments.
-4. [Disrupting Claude's use in a deceptive recruitment operation for Russia's war](https://www.anthropic.com/news/disrupting-deceptive-recruitment-russia) · *Anthropic, Hacker News* — 48 ball · 9 izoh
+4. [Disrupting Claude's use in a deceptive recruitment operation for Russia's war](https://www.anthropic.com/news/disrupting-deceptive-recruitment-russia) · *Anthropic, Hacker News* — 49 ball · 9 izoh
    - In 2026, Anthropic, OpenAI, and Meta each detected and disrupted activity on our respective services that was part of an effort to deceptively recruit foreign nationals to support Russia’s war against Ukraine.
    - The report below focuses on how Claude was used in the operation, and includes a section contributed by Meta about how the actors used its platforms and how Meta responded.
    - The operation was run by a team of at least 52 people who worked for a software company registered in Moscow, which our investigation found was serving as a front for the recruitment activity.
@@ -25,15 +25,15 @@
    - OpenAI missed most of its revenue targets in November, and growth has slowed significantly from the summer and early fall, according to a report in the Wall Street Journal .
    - For example, the WSJ says sales of OpenAI’s enterprise product missed the company’s revenue target by 42%.
    - This follows an earlier WSJ report that OpenAI’s annualized revenue hovered at around $50 billion at the end of November — suggesting that growth had stalled for the past couple months.
-8. [walidboulanouar/freefall: The #1 open-source alternative to OpenAI Skydive. Talk, it clicks. Voice + screen agent for macOS that works…](https://github.com/walidboulanouar/freefall) · *GitHub* — ★ 24977 · Python
+8. [walidboulanouar/freefall: The #1 open-source alternative to OpenAI Skydive. Talk, it clicks. Voice + screen agent for macOS that works…](https://github.com/walidboulanouar/freefall) · *GitHub* — ★ 25859 · Python
    - Freefall is a voice and screen agent for macOS that works with any model: OpenAI, Anthropic, Google Gemini, OpenRouter or a model running on your own machine.
    - It streams your screen and your voice, starts acting while you are still talking, and hands quick judgments to a fast decision model so the big model only plans.
    - Onboarding asks for three permissions, lets you pick a model and paste its key (saved in your login Keychain), tells you plainly what it will send and to whom (see What leaves your computer ), then runs a dry run : Freefall plans steps on your real screen and shows where it would act, and clicks nothing.
-9. [Embodied-SafeWorld: A Comprehensive Benchmark for Human-Centric Safety in Embodied AI](https://huggingface.co/papers/2612.21936) · *HF Papers* — 191 ovoz · maqola
+9. [Embodied-SafeWorld: A Comprehensive Benchmark for Human-Centric Safety in Embodied AI](https://huggingface.co/papers/2612.21936) · *HF Papers* — 192 ovoz · maqola
    - As embodied AI advances toward real-world deployment, evaluating safety requires looking beyond physical constraints and considering the potential harm that robotic behaviors may cause to humans and other stakeholders.
    - Embodied-SafeWorld introduces a comprehensive benchmark for human-centric safety evaluation in embodied AI.
    - Evaluations across 23 models from 4 model families reveal widespread safety deficiencies, highlighting the need for more comprehensive safety evaluation in embodied AI.
-10. [HiDream Video: Advancing Physical and Causal Intelligence from Native Generation to Agentic, Programmable, and Interactive Worlds](https://huggingface.co/papers/2612.22396) · *HF Papers* — 193 ovoz · maqola
-   - Can video models understand the physical world and reason about what happens when its rules change?
-   - We introduce HiDream Video , advancing physical and causal intelligence through two complementary approaches: native audiovisual generation and agentic, programmable world modeling.
-   - From generating realistic videos to simulating worlds we can intervene in — we take a step toward video models with physical and causal intelligence.
+10. [nexu-io/opentv: 🎬 Open-source Higgsfield & LibTV alternative — 200+ viral short drama & motion comic templates with 1-click…](https://github.com/nexu-io/opentv) · *GitHub* — ★ 1031 · TypeScript
+   - Drive script breakdown, infinite-canvas DAGs, keyframes, video, lip-sync, and FFmpeg mastering straight from GPT-6.3 Astra (frame reading / 3D / subtitles), Codex , Claude Code , DeepSeek (DSH) , Antigravity , or WorkBuddy over 49 Headless MCP tools .
+   - Start from 210+ built-in short drama, motion comic, lip-sync ad, and A/B templates — swap cast, art style, voices, and languages in minutes.
+   - OpenTV ships 210+ ready-to-remix video templates (short dramas, motion comics, AI films, music MVs, commercial TVCs, and pet IPs), end-to-end rendered films ( examples/ ), 5 zero-GPU Sculta 3D sets ( examples/sets/ ), and 16 built-in Director Skills ( skills/ ).
