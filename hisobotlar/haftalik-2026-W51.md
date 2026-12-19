@@ -1,10 +1,10 @@
 # AI/ML: haftalik top 10 — 2026, 51-hafta
 
-1. [Introducing GPT-Live-1.2 with full-duplex video](https://openai.com/index/introducing-gpt-live-1-2) · *OpenAI, Hacker News* — 424 ball · 191 izoh
+1. [Introducing GPT-Live-1.2 with full-duplex video](https://openai.com/index/introducing-gpt-live-1-2) · *OpenAI, Hacker News* — 445 ball · 201 izoh
    - We’re introducing GPT‑Live‑1.2, our smartest and most natural-sounding voice model yet, with native support for full-duplex video.
    - Developers can now use GPT‑Live‑1.2 in the OpenAI API, including full-duplex video capabilities.
    - GPT‑Live‑1.2 extends this architecture to live video — enabling the model to listen, speak, and see all at once.
-2. [Expanding our safeguards on AI research](https://www.anthropic.com/news/expanding-safeguards-ai-research) · *Anthropic, Hacker News* — 238 ball · 185 izoh
+2. [Expanding our safeguards on AI research](https://www.anthropic.com/news/expanding-safeguards-ai-research) · *Anthropic, Hacker News* — 559 ball · 590 izoh
    - We’re expanding safeguards on the use of Claude for AI research.
    - Since launching Claude Fable 5.2, we’ve also made targeted changes to how we train publicly released models, in order to slow how quickly each new model improves at LLM research and development.
    - I don’t want Claude to help build dangerous models without safeguards, or to feed an intelligence explosion that humans can’t control.
@@ -28,10 +28,10 @@
    - OpenAI missed most of its revenue targets in November, and growth has slowed significantly from the summer and early fall, according to a report in the Wall Street Journal .
    - For example, the WSJ says sales of OpenAI’s enterprise product missed the company’s revenue target by 42%.
    - This follows an earlier WSJ report that OpenAI’s annualized revenue hovered at around $50 billion at the end of November — suggesting that growth had stalled for the past couple months.
-8. [AASIST4: A Large-Scale Study of Speech Deepfake Detection across Foundation Models, Data and Benchmarks](https://huggingface.co/papers/2612.23279) · *HF Papers* — 340 ovoz · maqola
+8. [AASIST4: A Large-Scale Study of Speech Deepfake Detection across Foundation Models, Data and Benchmarks](https://huggingface.co/papers/2612.23279) · *HF Papers* — 346 ovoz · maqola
    - Finally, a detector built for the real world instead of overfitting to a single clean benchmark.
    - Combining W2V-BERT 2.0 with 26k hours of multilingual data and open-sourcing the Speech Anti-Spoofing Arena will save researchers so much time.
-9. [walidboulanouar/freefall: The #1 open-source alternative to OpenAI Skydive. Talk, it clicks. Voice + screen agent for macOS that works…](https://github.com/walidboulanouar/freefall) · *GitHub* — ★ 31257 · Python
+9. [walidboulanouar/freefall: The #1 open-source alternative to OpenAI Skydive. Talk, it clicks. Voice + screen agent for macOS that works…](https://github.com/walidboulanouar/freefall) · *GitHub* — ★ 32295 · Python
    - Freefall is a voice and screen agent for macOS that works with any model: OpenAI, Anthropic, Google Gemini, OpenRouter or a model running on your own machine.
    - It streams your screen and your voice, starts acting while you are still talking, and hands quick judgments to a fast decision model so the big model only plans.
    - Onboarding asks for three permissions, lets you pick a model and paste its key (saved in your login Keychain), tells you plainly what it will send and to whom (see What leaves your computer ), then runs a dry run : Freefall plans steps on your real screen and shows where it would act, and clicks nothing.
