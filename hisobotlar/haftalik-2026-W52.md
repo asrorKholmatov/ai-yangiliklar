@@ -1,6 +1,6 @@
 # AI/ML: haftalik top 10 — 2026, 52-hafta
 
-1. [Expanding our safeguards on AI research](https://www.anthropic.com/news/expanding-safeguards-ai-research) · *Anthropic, Hacker News* — 810 ball · 819 izoh
+1. [Expanding our safeguards on AI research](https://www.anthropic.com/news/expanding-safeguards-ai-research) · *Anthropic, Hacker News* — 815 ball · 824 izoh
    - We’re expanding safeguards on the use of Claude for AI research.
    - Since launching Claude Fable 5.2, we’ve also made targeted changes to how we train publicly released models, in order to slow how quickly each new model improves at LLM research and development.
    - I don’t want Claude to help build dangerous models without safeguards, or to feed an intelligence explosion that humans can’t control.
@@ -16,11 +16,11 @@
    - Driving a live heap corruption exploit with a reasoning model.
    - We describe a new exploitation technique, dynamic weird machine programming , in which a model can dynamically customize its payload and exploit techniques for the current live target, for example, by taking different actions based on disclosed heap memory contents.
    - With dynamic weird machine programming, we demonstrate that an attacker no longer has to create a single exploit that works for every configuration.
-5. [We call upon Congress to protect open source and open-weight A.I.](https://openintelligence.foundation/protect-open-models/) · *Hacker News* — 1244 ball · 410 izoh
+5. [We call upon Congress to protect open source and open-weight A.I.](https://openintelligence.foundation/protect-open-models/) · *Hacker News* — 1245 ball · 410 izoh
    - We, the undersigned citizens, researchers, engineers, educators, entrepreneurs, students, and organizations, call upon Congress to protect open source and open-weight artificial intelligence, defend constitutional freedoms, and preserve America's competitive and innovative AI ecosystem.
    - The Ban Artificial Superintelligence Act, SAFE AI Act, MONITOR Act, RSI Safety Act, semiconductor export restrictions, Remote Access Security Act, and recent Department of Commerce regulations collectively raise serious concerns about scientific freedom, competition, and technological independence.
    - Preserve open source and open-weight AI , including the freedom to study, modify, distribute, and independently operate lawfully acquired models.
-6. [walidboulanouar/freefall: The #1 open-source alternative to OpenAI Skydive. Talk, it clicks. Voice + screen agent for macOS that works…](https://github.com/walidboulanouar/freefall) · *GitHub* — ★ 36112 · Python
+6. [walidboulanouar/freefall: The #1 open-source alternative to OpenAI Skydive. Talk, it clicks. Voice + screen agent for macOS that works…](https://github.com/walidboulanouar/freefall) · *GitHub* — ★ 37377 · Python
    - Freefall is a voice and screen agent for macOS that works with any model: OpenAI, Anthropic, Google Gemini, OpenRouter or a model running on your own machine.
    - It streams your screen and your voice, starts acting while you are still talking, and hands quick judgments to a fast decision model so the big model only plans.
    - Onboarding asks for three permissions, lets you pick a model and paste its key (saved in your login Keychain), tells you plainly what it will send and to whom (see What leaves your computer ), then runs a dry run : Freefall plans steps on your real screen and shows where it would act, and clicks nothing.
@@ -36,7 +36,7 @@
    - Find, install and update Rust alternatives to the programs you already use.
    - Rustyard is a free, open-source app store and package manager for applications written in Rust.
    - Type the name of a program you already use, such as VS Code, grep or TeamViewer, and Rustyard shows the Rust alternatives (Zed, ripgrep, RustDesk), how closely each one replaces it, and what it can't do yet.
-10. [ARC-AGI-3D: Benchmarking Task Execution from Abstract Goals in Simulated 3D Environments](https://huggingface.co/papers/2612.28817) · *HF Papers* — 88 ovoz · maqola
+10. [ARC-AGI-3D: Benchmarking Task Execution from Abstract Goals in Simulated 3D Environments](https://huggingface.co/papers/2612.28817) · *HF Papers* — 89 ovoz · maqola
    - We introduce ARC-AGI-3D, a physics-based benchmark that challenges agents to turn abstract goals into actions through visual exploration, reasoning, and interaction.
    - Across 12 simulated 3D environments, 48 tasks, and 96 instruction variants, the best-performing agent achieves 45.8% success vs.
    - The gap is even more striking when unexpected emergencies arise, and agents succeed in just 4 out of 240 trials, compared with 192 for humans.
