@@ -24,9 +24,10 @@
    - Contributors upload their agent traces under CC0 (public domain), after which any person or organization can download and use them for free.
    - The open-source community and the open-weight labs have almost none of these real sessions.
    - The goal of commontraces is to give everyone access to that data to accelerate open-source LLM research.
-7. [Mistral launching new Max-Tier: $1.8k in Vibe usage](https://mistral.ai/pricing/) · *Hacker News* — 414 ball · 128 izoh
-   - Free, Pro ($14.99/mo), Max ($74.99/mo), Team ($24.99/user/mo) and Enterprise Vibe plans with custom models and SSO.
-   - Full access to Vibe for all-day coding and long-running tasks.
+7. [Open-source AI backers are organizing for a Washington fight](https://www.semafor.com/article/12/23/2026/open-source-ai-backers-are-organizing-for-a-washington-fight) · *Hacker News* — 963 ball · 355 izoh
+   - A loose coalition of people advocating for open-source AI is looking to coalesce in Washington ahead of what they suspect will be a drawn-out political fight over AI.
+   - And with open source’s most powerful ally — Nvidia and its CEO Jensen Huang — bogged down in investigations and congressional scrutiny , others see a natural opening to step in.
+   - Other central players include Hugging Face CEO Clément Delangue, the DeFi Education Fund, the Open Intelligence Foundation and its leader Matt White, and Mozilla, people involved in the efforts told Semafor.
 8. [thom-heinrich/piratecontextprotocol: A link is all you need to connect your LLM to anything you control. That's the premise behind PCP (Pirate…](https://github.com/thom-heinrich/piratecontextprotocol) · *GitHub, Hacker News* — 197 ball · 7 izoh
    - Pirate Context Protocol (PCP) is an open protocol that lets AI agents use applications through ordinary HTTPS links.
    - You decide what each link lets an agent read or change.
