@@ -12,7 +12,7 @@
    - Anthropic released two new models today , presumably their last releases before Christmas.
    - Claude Sonnet 5.6 and Claude Opus 5.6 are priced the same as their predecessors but appear to be major upgrades in terms of capabilities.
    - This is Claude 5.6 Sonnet and Opus, provided Anthropic will let them work for you by Simon Willison, posted on 21st December 2026 .
-4. [Upload your agent logs to accelerate open-source LLM research](https://commontraces.org/) · *Hacker News* — 944 ball · 269 izoh
+4. [Upload your agent logs to accelerate open-source LLM research](https://commontraces.org/) · *Hacker News* — 945 ball · 269 izoh
    - Contributors upload their agent traces under CC0 (public domain), after which any person or organization can download and use them for free.
    - The open-source community and the open-weight labs have almost none of these real sessions.
    - The goal of commontraces is to give everyone access to that data to accelerate open-source LLM research.
@@ -20,20 +20,20 @@
    - Since the Hugging Face incident , we have started requiring safety cases for novel research workloads.
    - Safety cases help us build confidence that our alignment, monitoring and security safeguards can manage the risks of introducing new capabilities during training and deployment.
    - Today, every research job at OpenAI involving inference must be covered by an approved safety case before it can run.
-6. [Open-source AI backers are organizing for a Washington fight](https://www.semafor.com/article/12/23/2026/open-source-ai-backers-are-organizing-for-a-washington-fight) · *Hacker News* — 1990 ball · 713 izoh
+6. [Open-source AI backers are organizing for a Washington fight](https://www.semafor.com/article/12/23/2026/open-source-ai-backers-are-organizing-for-a-washington-fight) · *Hacker News* — 1995 ball · 723 izoh
    - A loose coalition of people advocating for open-source AI is looking to coalesce in Washington ahead of what they suspect will be a drawn-out political fight over AI.
    - And with open source’s most powerful ally — Nvidia and its CEO Jensen Huang — bogged down in investigations and congressional scrutiny , others see a natural opening to step in.
    - Other central players include Hugging Face CEO Clément Delangue, the DeFi Education Fund, the Open Intelligence Foundation and its leader Matt White, and Mozilla, people involved in the efforts told Semafor.
 7. [Mistral launching new Max-Tier: $1.8k in Vibe usage](https://mistral.ai/pricing/) · *Hacker News* — 417 ball · 129 izoh
    - Free, Pro ($14.99/mo), Max ($74.99/mo), Team ($24.99/user/mo) and Enterprise Vibe plans with custom models and SSO.
    - Full access to Vibe for all-day coding and long-running tasks.
-8. [thom-heinrich/piratecontextprotocol: A link is all you need to connect your LLM to anything you control. That's the premise behind PCP (Pirate…](https://github.com/thom-heinrich/piratecontextprotocol) · *GitHub, Hacker News* — 198 ball · 7 izoh
+8. [Hardening Neural Networks for Space](https://bair.berkeley.edu/blog/2026/12/22/hardening-intelligence/) · *BAIR (Berkeley), Hacker News* — 43 ball · 8 izoh
+   - With recent excitement on deploying new computing platforms to space, it is clear that future deep learning models will increasingly be run in extremely hostile environments—places where the hardware itself is hard to protect, like spacecraft, particle detectors, and reactors.
+   - A model’s weights, stored in memory, remain susceptible to degradation from a high-energy particle that can flip bits and silently change the model’s performance.
+   - We introduce Projection Healing , a runtime defense that detects this damage and repairs both the weights and activations at inference time, without keeping extra copies of the network.
+9. [thom-heinrich/piratecontextprotocol: A link is all you need to connect your LLM to anything you control. That's the premise behind PCP (Pirate…](https://github.com/thom-heinrich/piratecontextprotocol) · *GitHub, Hacker News* — 198 ball · 7 izoh
    - Pirate Context Protocol (PCP) is an open protocol that lets AI agents use applications through ordinary HTTPS links.
    - You decide what each link lets an agent read or change.
    - The agent needs a browser or web tool that can open the link.
-9. [MiniSkydive: Exploring Open-Source Full-Duplex Agents for Real-Time Computer Use and Interaction](https://huggingface.co/papers/2612.35593) · *HF Papers* — 91 ovoz · maqola
+10. [MiniSkydive: Exploring Open-Source Full-Duplex Agents for Real-Time Computer Use and Interaction](https://huggingface.co/papers/2612.35593) · *HF Papers* — 91 ovoz · maqola
    - Computer-use agents (CUAs) are moving toward real-time human-AI desktop collaboration. However, existing open-source CUAs remain turn-based and rely on heavyweight reasoning, failing to meet real-time requirements, whereas emerging full-duplex multimodal models (e.g., MiniCPM-o…
-10. [xingrui7878-crypto/LokoSpace-AI-Desktop: LokoSpace AI Desktop — Multi-agent workspace, Agent Harness & AI plugin framework. Bring Claude Code, Codex…](https://github.com/xingrui7878-crypto/LokoSpace-AI-Desktop) · *GitHub* — ★ 1491 · TypeScript
-   - LokoSpace is an enterprise multi-agent AI desktop and Agent Harness for Forward Deployed Engineering (FDE).
-   - Bring Claude Code, Codex and DeepSeek Harness into one multi-agent group chat.
-   - Run human-in-the-loop SOP workflows with approvals, connect tools with MCP, and build and sell business plugins through the AI plugin marketplace.
