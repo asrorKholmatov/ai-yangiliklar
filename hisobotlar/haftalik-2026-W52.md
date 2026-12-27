@@ -8,7 +8,7 @@
    - In two new preprints, physicists describe how they used GPT‑Ada, the first model available through the OpenAI Voyager ⁠ program, to make progress on problems that physicists have pursued for decades.
    - One paper builds on previous research by many physicists to synthesize the simplest model yet of an accelerating universe in M-theory, a leading approach to unifying gravity and quantum mechanics.
    - This advance could help physicists study the full real-time dynamics of the Standard Model on classical and quantum computers.
-3. [Claude 5.6 Sonnet and Opus, provided Anthropic will let them work for you](https://simonwillison.net/2026/Dec/21/claude-5-6/) · *Simon Willison, Hacker News* — 721 ball · 121 izoh
+3. [Claude 5.6 Sonnet and Opus, provided Anthropic will let them work for you](https://simonwillison.net/2026/Dec/21/claude-5-6/) · *Simon Willison, Hacker News* — 722 ball · 121 izoh
    - Anthropic released two new models today , presumably their last releases before Christmas.
    - Claude Sonnet 5.6 and Claude Opus 5.6 are priced the same as their predecessors but appear to be major upgrades in terms of capabilities.
    - This is Claude 5.6 Sonnet and Opus, provided Anthropic will let them work for you by Simon Willison, posted on 21st December 2026 .
@@ -20,7 +20,7 @@
    - Since the Hugging Face incident , we have started requiring safety cases for novel research workloads.
    - Safety cases help us build confidence that our alignment, monitoring and security safeguards can manage the risks of introducing new capabilities during training and deployment.
    - Today, every research job at OpenAI involving inference must be covered by an approved safety case before it can run.
-6. [Open-source AI backers are organizing for a Washington fight](https://www.semafor.com/article/12/23/2026/open-source-ai-backers-are-organizing-for-a-washington-fight) · *Hacker News* — 1995 ball · 723 izoh
+6. [Open-source AI backers are organizing for a Washington fight](https://www.semafor.com/article/12/23/2026/open-source-ai-backers-are-organizing-for-a-washington-fight) · *Hacker News* — 1999 ball · 731 izoh
    - A loose coalition of people advocating for open-source AI is looking to coalesce in Washington ahead of what they suspect will be a drawn-out political fight over AI.
    - And with open source’s most powerful ally — Nvidia and its CEO Jensen Huang — bogged down in investigations and congressional scrutiny , others see a natural opening to step in.
    - Other central players include Hugging Face CEO Clément Delangue, the DeFi Education Fund, the Open Intelligence Foundation and its leader Matt White, and Mozilla, people involved in the efforts told Semafor.
