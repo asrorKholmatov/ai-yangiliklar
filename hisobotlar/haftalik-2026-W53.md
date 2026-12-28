@@ -1,22 +1,22 @@
 # AI/ML: haftalik top 10 — 2026, 53-hafta
 
-1. [Introducing OpenAI Voyager](https://openai.com/index/voyager) · *OpenAI, Hacker News* — 649 ball · 422 izoh
+1. [Introducing OpenAI Voyager](https://openai.com/index/voyager) · *OpenAI, Hacker News* — 650 ball · 422 izoh
    - Everything you see in this video was made by GPT-Ada from a single prompt.
    - We’re introducing OpenAI Voyager, a new program that brings companies and research organizations closer to the AI frontier.
    - The first model we’re making available through Voyager is GPT-Ada .
-2. [GPT-Ada helps physicists make progress on decades-old problems](https://openai.com/index/gpt-ada-physics) · *OpenAI, Hacker News* — 363 ball · 170 izoh
-   - In two new preprints, physicists describe how they used GPT‑Ada, the first model available through the OpenAI Voyager ⁠ program, to make progress on problems that physicists have pursued for decades.
-   - One paper builds on previous research by many physicists to synthesize the simplest model yet of an accelerating universe in M-theory, a leading approach to unifying gravity and quantum mechanics.
-   - This advance could help physicists study the full real-time dynamics of the Standard Model on classical and quantum computers.
-3. [Dedicated cryptanalysis safeguards for Gemini](https://deepmind.google/blog/dedicated-cryptanalysis-safeguards-for-gemini/) · *Google DeepMind, Hacker News* — 136 ball · 158 izoh
+2. [Dedicated cryptanalysis safeguards for Gemini](https://deepmind.google/blog/dedicated-cryptanalysis-safeguards-for-gemini/) · *Google DeepMind, Hacker News* — 167 ball · 195 izoh
    - Modern cryptography underpins the security of the internet, protecting everything from private communications and financial systems to software updates and cloud infrastructure.
    - In particular, defenders engaging in cybersecurity work can still use Gemini to port their code to post-quantum cryptography and to secure their software with cryptographic libraries.
    - When it comes to academic research, Gemini continues to support educational and textbook study of cryptography and cryptanalysis algorithms.
+3. [GPT-Ada helps physicists make progress on decades-old problems](https://openai.com/index/gpt-ada-physics) · *OpenAI, Hacker News* — 363 ball · 170 izoh
+   - In two new preprints, physicists describe how they used GPT‑Ada, the first model available through the OpenAI Voyager ⁠ program, to make progress on problems that physicists have pursued for decades.
+   - One paper builds on previous research by many physicists to synthesize the simplest model yet of an accelerating universe in M-theory, a leading approach to unifying gravity and quantum mechanics.
+   - This advance could help physicists study the full real-time dynamics of the Standard Model on classical and quantum computers.
 4. [Claude 5.6 Sonnet and Opus, provided Anthropic will let them work for you](https://simonwillison.net/2026/Dec/21/claude-5-6/) · *Simon Willison, Hacker News* — 722 ball · 121 izoh
    - Anthropic released two new models today , presumably their last releases before Christmas.
    - Claude Sonnet 5.6 and Claude Opus 5.6 are priced the same as their predecessors but appear to be major upgrades in terms of capabilities.
    - This is Claude 5.6 Sonnet and Opus, provided Anthropic will let them work for you by Simon Willison, posted on 21st December 2026 .
-5. [Upload your agent logs to accelerate open-source LLM research](https://commontraces.org/) · *Hacker News* — 946 ball · 270 izoh
+5. [Upload your agent logs to accelerate open-source LLM research](https://commontraces.org/) · *Hacker News* — 947 ball · 270 izoh
    - Contributors upload their agent traces under CC0 (public domain), after which any person or organization can download and use them for free.
    - The open-source community and the open-weight labs have almost none of these real sessions.
    - The goal of commontraces is to give everyone access to that data to accelerate open-source LLM research.
@@ -24,7 +24,7 @@
    - Since the Hugging Face incident , we have started requiring safety cases for novel research workloads.
    - Safety cases help us build confidence that our alignment, monitoring and security safeguards can manage the risks of introducing new capabilities during training and deployment.
    - Today, every research job at OpenAI involving inference must be covered by an approved safety case before it can run.
-7. [Open-source AI backers are organizing for a Washington fight](https://www.semafor.com/article/12/23/2026/open-source-ai-backers-are-organizing-for-a-washington-fight) · *Hacker News* — 2003 ball · 736 izoh
+7. [Open-source AI backers are organizing for a Washington fight](https://www.semafor.com/article/12/23/2026/open-source-ai-backers-are-organizing-for-a-washington-fight) · *Hacker News* — 2004 ball · 736 izoh
    - A loose coalition of people advocating for open-source AI is looking to coalesce in Washington ahead of what they suspect will be a drawn-out political fight over AI.
    - And with open source’s most powerful ally — Nvidia and its CEO Jensen Huang — bogged down in investigations and congressional scrutiny , others see a natural opening to step in.
    - Other central players include Hugging Face CEO Clément Delangue, the DeFi Education Fund, the Open Intelligence Foundation and its leader Matt White, and Mozilla, people involved in the efforts told Semafor.
